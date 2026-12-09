@@ -1085,7 +1085,8 @@ function H.WrapBuild(f)
             return
         end
         if state ~= "clean" then return original(self, ...) end
-        if applying or (P.Filter.ActiveCount() == 0 and P.Block.Count() == 0) then
+        if applying then return original(self, ...) end
+        if P.Filter.ActiveCount() == 0 and P.Block.Count() == 0 then
             st(self).dropped = 0
             st(self).dropStats = P.Filter.NewStats()
             return original(self, ...)
@@ -1523,14 +1524,18 @@ end)
 
 function H.DropStats()
     local gp = P.Gamepad and P.Gamepad.DropStats and P.Gamepad.DropStats()
-    if gp then return gp end
+    if gp then return gp, nil end
+    if safeMode() then return nil, "safe" end
+    local state = secretProbe()
+    if state == "restricted" then return nil, "restricted" end
     local f = browse()
-    if not f or safeMode() or mustYield() then return P.Filter.NewStats() end
-    return st(f).dropStats or P.Filter.NewStats()
+    if not f or state ~= "clean" then return P.Filter.NewStats(), nil end
+    return st(f).dropStats or P.Filter.NewStats(), nil
 end
 
 function H.DroppedCount()
-    return H.DropStats().total
+    local stats = H.DropStats()
+    return stats and stats.total or 0
 end
 
 -- 诊断：把「这一版凭什么判断能不能碰」摊开，玩家下次报错时能直接看出是哪一种状态。

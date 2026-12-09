@@ -203,14 +203,33 @@ local function onEnter(b)
         if r and r.blockAnyMember then
             GameTooltip:AddLine("屏蔽名单：检查全队成员", 0.90, 0.78, 0.50)
         end
-        local stats = P.Hooks.DropStats()
-        GameTooltip:AddLine("当前已屏蔽 " .. stats.total .. " 支队伍", 0.45, 0.88, 0.55)
-        for _, rule in ipairs(P.Filter.StatRules()) do
-            if rule[3] then
-                GameTooltip:AddLine(rule[2] .. "：命中 " .. (stats[rule[1]] or 0) .. " 支队伍", 0.84, 0.82, 0.78)
+        local activeRules = {}
+        if P.Filter and P.Filter.StatRules then
+            for _, rule in ipairs(P.Filter.StatRules()) do
+                if rule[3] then activeRules[#activeRules + 1] = rule end
             end
         end
-        GameTooltip:AddLine("同一队伍可命中多条规则，总数按队伍去重。", 0.65, 0.63, 0.58, true)
+        if #activeRules > 0 then
+            local stats, reason
+            if P.Hooks and P.Hooks.DropStats then
+                stats, reason = P.Hooks.DropStats()
+            end
+            if not stats then
+                if reason == "safe" then
+                    GameTooltip:AddLine("兼容模式已开，当前过滤未生效", 0.86, 0.62, 0.42)
+                elseif reason == "restricted" then
+                    GameTooltip:AddLine("账号处于聊天限制，当前过滤已让路原生", 0.86, 0.62, 0.42)
+                end
+            else
+                GameTooltip:AddLine("当前已屏蔽 " .. (stats.total or 0) .. " 支队伍", 0.45, 0.88, 0.55)
+                for _, rule in ipairs(activeRules) do
+                    GameTooltip:AddLine(rule[2] .. "：命中 " .. (stats[rule[1]] or 0) .. " 支队伍", 0.84, 0.82, 0.78)
+                end
+                if #activeRules >= 2 then
+                    GameTooltip:AddLine("同一队伍可命中多条规则，总数按队伍去重。", 0.65, 0.63, 0.58, true)
+                end
+            end
+        end
     end
     GameTooltip:Show()
 end

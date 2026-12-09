@@ -241,13 +241,19 @@ function F.Verdict(r, hits)
                 if (not hit) and reject("classes") then return "mismatch" end
             else
                 for token in pairs(s.classes) do
-                    if (not found[token]) and reject("classes") then return "mismatch" end
+                    if not found[token] then
+                        if reject("classes") then return "mismatch" end
+                        break
+                    end
                 end
             end
         end
         if s.excludeClasses then
             for token in pairs(s.excludeClasses) do
-                if (found[token]) and reject("excludeClasses") then return "mismatch" end
+                if found[token] then
+                    if reject("excludeClasses") then return "mismatch" end
+                    break
+                end
             end
         end
     end
@@ -258,13 +264,14 @@ end
 -- 每轮列表独立持有统计；同一队伍、同一规则各计一次。
 function F.CountResult(stats, r)
     if type(r) ~= "table" then return false end
-    if stats.seen[r.id] ~= nil then return stats.seen[r.id] end
+    local id = r.id
+    if id ~= nil and stats.seen[id] ~= nil then return stats.seen[id] end
     local hits = {}
     local drop = F.Verdict(r, hits) ~= nil
     if P.Block.Hides(r) then hits.blocked = true; drop = true end
     for key in pairs(hits) do stats[key] = (stats[key] or 0) + 1 end
     if drop then stats.total = stats.total + 1 end
-    stats.seen[r.id] = drop
+    if id ~= nil then stats.seen[id] = drop end
     return drop
 end
 
