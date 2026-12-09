@@ -14,7 +14,7 @@ local H = {}
 P.Hooks = H
 
 -- 与 jcLFG.toc 的 ## Version 手动保持一致；/jclfg 诊断 会打出来，方便玩家报错时对版本。
-local VERSION = "1.4.1"
+local VERSION = "1.4.2"
 
 local FONT = "GameFontNormalSmall"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -1087,6 +1087,7 @@ function H.WrapBuild(f)
         if state ~= "clean" then return original(self, ...) end
         if applying or (P.Filter.ActiveCount() == 0 and P.Block.Count() == 0) then
             st(self).dropped = 0
+            st(self).dropStats = P.Filter.NewStats()
             return original(self, ...)
         end
 
@@ -1094,16 +1095,14 @@ function H.WrapBuild(f)
         local real = api.GetFilteredSearchResults
         if type(real) ~= "function" then return original(self, ...) end
 
-        local dropped = 0
+        local stats = P.Filter.NewStats()
         api.GetFilteredSearchResults = function(...)
             local ok, count, ids = pcall(real, ...)
             if not ok or type(ids) ~= "table" then return count, ids end
             local kept = {}
             for i = 1, #ids do
                 local r = P.Data.Result(ids[i])
-                if r and (P.Filter.Verdict(r) or P.Block.Hides(r)) then
-                    dropped = dropped + 1
-                else
+                if not (r and P.Filter.CountResult(stats, r)) then
                     kept[#kept + 1] = ids[i]
                 end
             end
@@ -1149,7 +1148,8 @@ function H.WrapBuild(f)
         local ok, err = pcall(original, self, ...)
         api.GetFilteredSearchResults = real
         applying = false
-        st(self).dropped = dropped
+        st(self).dropStats = ok and stats or P.Filter.NewStats()
+        st(self).dropped = st(self).dropStats.total
         if not ok then
             -- 兜底：探测也可能漏判。只要错误是机密值/taint 这一类，就当场让路、本轮不再重抛 ——
             -- 把错误窗口甩给玩家比少刷一次列表更糟。其他错误照旧抛，不能被这条盖住。
@@ -1521,9 +1521,16 @@ P.On("PLAYER_LOGIN", function()
     if P.Hooks.Install() then P.Hooks.Schedule() end
 end)
 
-function H.DroppedCount()
+function H.DropStats()
+    local gp = P.Gamepad and P.Gamepad.DropStats and P.Gamepad.DropStats()
+    if gp then return gp end
     local f = browse()
-    return f and st(f).dropped or 0
+    if not f or safeMode() or mustYield() then return P.Filter.NewStats() end
+    return st(f).dropStats or P.Filter.NewStats()
+end
+
+function H.DroppedCount()
+    return H.DropStats().total
 end
 
 -- 诊断：把「这一版凭什么判断能不能碰」摊开，玩家下次报错时能直接看出是哪一种状态。

@@ -203,10 +203,14 @@ local function onEnter(b)
         if r and r.blockAnyMember then
             GameTooltip:AddLine("屏蔽名单：检查全队成员", 0.90, 0.78, 0.50)
         end
-        local dropped = P.Hooks and P.Hooks.DroppedCount and P.Hooks.DroppedCount() or 0
-        if dropped > 0 then
-            GameTooltip:AddLine("当前已过滤 / 屏蔽 " .. dropped .. " 支队伍", 0.45, 0.88, 0.55)
+        local stats = P.Hooks.DropStats()
+        GameTooltip:AddLine("当前已屏蔽 " .. stats.total .. " 支队伍", 0.45, 0.88, 0.55)
+        for _, rule in ipairs(P.Filter.StatRules()) do
+            if rule[3] then
+                GameTooltip:AddLine(rule[2] .. "：命中 " .. (stats[rule[1]] or 0) .. " 支队伍", 0.84, 0.82, 0.78)
+            end
         end
+        GameTooltip:AddLine("同一队伍可命中多条规则，总数按队伍去重。", 0.65, 0.63, 0.58, true)
     end
     GameTooltip:Show()
 end

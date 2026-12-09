@@ -150,50 +150,56 @@ local function rolePass(r, s, inGroup, listed)
 end
 
 -- true when the listing is to be dropped.
-function F.Verdict(r)
+function F.Verdict(r, hits)
     if type(r) ~= "table" then return nil end
 
-    -- 持久屏蔽规则优先判定：零额外 API 开销，先把广告队拦掉
+    local rejected = false
+    local function reject(key)
+        rejected = true
+        if hits then hits[key] = true end
+        return not hits
+    end
+
+    -- 常规调用首次命中即返回；统计调用收集全部规则。
     local rules = F.BlockRules()
     if rules.multiAct and P.Data.ActivityCount(r) >= rules.multiAct then
-        return "mismatch"
+        if reject("multiAct") then return "mismatch" end
     end
     if rules.maxAgeMin then
         local age = P.Plain(r.age)
         if type(age) == "number" and age >= rules.maxAgeMin * 60 then
-            return "mismatch"
+            if reject("maxAgeMin") then return "mismatch" end
         end
     end
 
     local lead = type(r.lead) == "table" and r.lead or {}
 
     local s = F.Settings()
-    if not rolePass(r, s, P.Data.InGroup(), P.Data.IsListed()) then return "mismatch" end
+    if (not rolePass(r, s, P.Data.InGroup(), P.Data.IsListed())) and reject("role") then return "mismatch" end
 
     -- 新手玩家 / 有备注
-    if s.newcomer and r.friendly ~= true then return "mismatch" end
-    if s.hasNote and type(r.note) ~= "string" then return "mismatch" end
+    if (s.newcomer and r.friendly ~= true) and reject("newcomer") then return "mismatch" end
+    if (s.hasNote and type(r.note) ~= "string") and reject("hasNote") then return "mismatch" end
 
     local level = P.Plain(lead.level)
     local haveRange = (s.levelMin ~= nil or s.levelMax ~= nil)
     if haveRange then
         -- 等级只看队长：队长职业按钮已删，包含职业看的是全队，两件事不混
         if type(level) == "number" then
-            if s.levelMin and level < s.levelMin then return "mismatch" end
-            if s.levelMax and level > s.levelMax then return "mismatch" end
+            if (s.levelMin and level < s.levelMin) and reject("level") then return "mismatch" end
+            if (s.levelMax and level > s.levelMax) and reject("level") then return "mismatch" end
         end
     end
 
     local members = P.Plain(r.members)
     if type(members) == "number" then
-        if s.sizeMin and members < s.sizeMin then return "mismatch" end
-        if s.sizeMax and members > s.sizeMax then return "mismatch" end
+        if (s.sizeMin and members < s.sizeMin) and reject("size") then return "mismatch" end
+        if (s.sizeMax and members > s.sizeMax) and reject("size") then return "mismatch" end
     end
 
     -- 搜索词：队长名 + 成员名 + 地区名 + 等级数字（大小写不敏感，按子串）
     --
-    -- 放在等级/人数之后：这一段没命中就要拉全队成员（40 人队 39 次查询），
-    -- 而上面几条都是白读的。条件之间是「与」，顺序不影响结果，只影响谁先被筛掉。
+    -- 成员查询复用 Data.Members 缓存；统计时即使前面的规则命中也继续判断。
     if s.q then
         local needle = string.lower(s.q)
         local function hit(text)
@@ -213,7 +219,7 @@ function F.Verdict(r)
                 end
             end
         end
-        if not found then return "mismatch" end
+        if (not found) and reject("q") then return "mismatch" end
     end
 
     -- 职业：包含/排除都看全队（队长也算在队里）
@@ -232,21 +238,55 @@ function F.Verdict(r)
             if r.solo then
                 local hit = false
                 for token in pairs(s.classes) do if found[token] then hit = true break end end
-                if not hit then return "mismatch" end
+                if (not hit) and reject("classes") then return "mismatch" end
             else
                 for token in pairs(s.classes) do
-                    if not found[token] then return "mismatch" end
+                    if (not found[token]) and reject("classes") then return "mismatch" end
                 end
             end
         end
         if s.excludeClasses then
             for token in pairs(s.excludeClasses) do
-                if found[token] then return "mismatch" end
+                if (found[token]) and reject("excludeClasses") then return "mismatch" end
             end
         end
     end
 
-    return nil
+    return rejected and "mismatch" or nil
+end
+
+-- 每轮列表独立持有统计；同一队伍、同一规则各计一次。
+function F.CountResult(stats, r)
+    if type(r) ~= "table" then return false end
+    if stats.seen[r.id] ~= nil then return stats.seen[r.id] end
+    local hits = {}
+    local drop = F.Verdict(r, hits) ~= nil
+    if P.Block.Hides(r) then hits.blocked = true; drop = true end
+    for key in pairs(hits) do stats[key] = (stats[key] or 0) + 1 end
+    if drop then stats.total = stats.total + 1 end
+    stats.seen[r.id] = drop
+    return drop
+end
+
+function F.NewStats()
+    return { total = 0, seen = {} }
+end
+
+function F.StatRules()
+    local s, r = F.Settings(), F.BlockRules()
+    return {
+        { "multiAct", "多活动", r.multiAct },
+        { "maxAgeMin", "超时", r.maxAgeMin },
+        { "blocked", "屏蔽名单", P.Block.Count() > 0 or r.blockAnyMember },
+        { "role", "职责", s.wantTank or s.wantHealer or s.wantDps },
+        { "level", "队长等级", s.levelMin or s.levelMax },
+        { "size", "队伍人数", s.sizeMin or s.sizeMax },
+        { "q", "搜索", s.q },
+        { "newcomer", "新手", s.newcomer },
+        { "hasNote", "有备注", s.hasNote },
+        { "classes", "包含职业", s.classes },
+        { "excludeClasses", "排除职业", s.excludeClasses },
+    }
 end
 
 function F.Reset()

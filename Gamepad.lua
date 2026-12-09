@@ -365,15 +365,22 @@ local function sortIds(ids)
     return out
 end
 
+local dropStats = P.Filter.NewStats()
+function G.DropStats()
+    if panel and panel:IsShown() then return dropStats end
+end
+
 local function collect()
+    local stats = P.Filter.NewStats()
     local raw = rawResults()
     local kept = {}
     for i = 1, #raw do
         local r = P.Data.Result(raw[i])
-        if r and not P.Filter.Verdict(r) and not P.Block.Hides(r) then
+        if r and not P.Filter.CountResult(stats, r) then
             kept[#kept + 1] = raw[i]
         end
     end
+    dropStats = stats
     return sortIds(kept)
 end
 
