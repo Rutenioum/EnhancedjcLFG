@@ -1313,7 +1313,12 @@ P.On("ADDON_LOADED", function(_, addon)
 end)
 
 for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED" }) do
-    P.On(event, function()
+    P.On(event, function(_, arg1)
+        if event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+            P.Data.Forget(arg1)
+        else
+            P.Data.Forget()
+        end
         if type(panel) == "table" and panel:IsShown() then G.Refresh() end
     end)
 end

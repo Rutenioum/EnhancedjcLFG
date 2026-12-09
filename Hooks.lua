@@ -1212,13 +1212,42 @@ function H.Install()
         end
     end
 
+    local rebuildQueued = false
+    local function scheduleRebuild()
+        if rebuildQueued then return end
+        local frame = browse()
+        if not frame or not frame:IsShown() or safeMode() then return end
+        if P.Filter.ActiveCount() == 0 and P.Block.Count() == 0 then return end
+        rebuildQueued = true
+        if type(C_Timer) ~= "table" or type(C_Timer.After) ~= "function" then
+            rebuildQueued = false
+            H.Rebuild()
+            return
+        end
+        local gen = P.GEN
+        C_Timer.After(0.15, function()
+            rebuildQueued = false
+            if gen ~= _G.jcLFGGen then return end
+            local cur = browse()
+            if not cur or not cur:IsShown() or safeMode() then return end
+            if P.Filter.ActiveCount() == 0 and P.Block.Count() == 0 then return end
+            H.Rebuild()
+        end)
+    end
+
     for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED",
         "LFG_LIST_ACTIVE_ENTRY_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
-        P.On(event, function()
-            P.Data.Forget()
-            H.Schedule()
-            if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" or event == "GROUP_ROSTER_UPDATE" then
-                onListingOrGroupChange()
+        P.On(event, function(_, arg1)
+            if event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+                P.Data.Forget(arg1)
+                H.Schedule()
+                scheduleRebuild()
+            else
+                P.Data.Forget()
+                H.Schedule()
+                if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" or event == "GROUP_ROSTER_UPDATE" then
+                    onListingOrGroupChange()
+                end
             end
         end)
     end

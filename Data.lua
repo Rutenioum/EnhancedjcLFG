@@ -125,9 +125,22 @@ end
 
 local cache = {}
 local TTL = 2
+local memberCache = {}
+local memberCount = 0
 
-function D.Forget()
+-- 传 resultID 时精准失效单队基础与成员缓存；不传参时全清。
+function D.Forget(id)
+    if type(id) == "number" and not P.IsSecret(id) then
+        cache[id] = nil
+        if memberCache[id] ~= nil then
+            memberCache[id] = nil
+            if memberCount > 0 then memberCount = memberCount - 1 end
+        end
+        return
+    end
     cache = {}
+    memberCache = {}
+    memberCount = 0
 end
 
 function D.Result(id)
@@ -199,8 +212,7 @@ end
 -- 满屏 40 人队时这是唯一一处按人数线性放大的开销。上限取 40 人团的实际规模，
 -- 正常队伍读满，异常大的 numMembers 也不会把一次刷新拖长。
 -- 缓存 TTL 比队伍信息长：成员变动比队伍元信息慢，改一次筛选条件不该重新拉一遍。
-local memberCache = {}
-local memberCount = 0
+-- （memberCache / memberCount 声明在 D.Forget 之前，便于按队伍精准失效）
 local MEMBER_TTL = 5
 local MEMBER_CAP = 40
 local MEMBER_KEEP = 800
