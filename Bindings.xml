@@ -1,0 +1,11 @@
+<Bindings>
+    <!--
+        屏蔽 / 解除「鼠标所指那一行」的队长。动作体在 Commands.lua 里（jcLFG_BlockRow）。
+        这个文件由客户端从插件根目录自动加载，不能写进 .toc —— 写进去会被当成界面 XML 解析，
+        绑定就不会注册（本插件 1.0.0 第一版就踩了这个坑）。
+        分类名取自 BINDING_HEADER_JCLFG，显示名取自 BINDING_NAME_JCLFG_BLOCK_ROW，两个都在 Commands.lua 里定义。
+    -->
+    <Binding name="JCLFG_BLOCK_ROW" category="BINDING_HEADER_JCLFG">
+        if jcLFG_BlockRow then jcLFG_BlockRow() end
+    </Binding>
+</Bindings>
