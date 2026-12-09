@@ -67,6 +67,16 @@ function D.Size(acts)
     return size
 end
 
+function D.ActivityCount(r)
+    local acts = type(r) == "table" and r.acts or nil
+    if type(acts) ~= "table" then return 0 end
+    local n = 0
+    pcall(function()
+        for _ in ipairs(acts) do n = n + 1 end
+    end)
+    return n
+end
+
 -- 活动元信息（规模 / 是否 PvP / 客户端 remaining 是否可信）
 --
 -- 客户端的 *_REMAINING 只在 5 人本上可信：10 人团本里 1 人的队会报
@@ -435,8 +445,9 @@ function D.WhisperEdit(index, text)
     if string.gsub(text, "%s", "") == "" then return false, "密语内容不能为空" end
     local db = normWhispers()
     if type(index) ~= "number" or not db.whispers[index] then return false, "找不到这条密语" end
+    local old = db.whispers[index].text
     db.whispers[index].text = text
-    if db.whisperMsg == db.whispers[index].text then db.whisperMsg = text end
+    if db.whisperMsg == old then db.whisperMsg = text end
     return true
 end
 
@@ -467,14 +478,36 @@ function D.WhisperUse(text)
     db.whisperMsg = text
 end
 
--- 渲染一条模板：把 [activity]/[level]/[class]/[role] 换成这一队的信息
+local function playerLevelText()
+    if type(UnitLevel) == "function" then
+        local ok, lv = pcall(UnitLevel, "player")
+        if ok and type(lv) == "number" and lv > 0 then return tostring(lv) end
+    end
+    return ""
+end
+
+local function playerClassText()
+    if type(UnitClass) == "function" then
+        local ok, loc, token = pcall(UnitClass, "player")
+        if ok then
+            if type(token) == "string" and token ~= "" then
+                local label = classLabel(token)
+                if label ~= "" then return label end
+            end
+            if type(loc) == "string" and loc ~= "" then return loc end
+        end
+    end
+    return ""
+end
+
+-- 渲染一条模板：把 [activity]/[level]/[class]/[role] 换成实际信息。
+-- 方括号在 Lua 模式里是字符集，必须转义；[level]/[class] 取玩家自身，与默认文案一致。
 local function render(tpl, r)
-    local lead = type(r.lead) == "table" and r.lead or {}
     local vars = {
-        { "[activity]", D.ActivityName(r) },
-        { "[level]", type(lead.level) == "number" and tostring(lead.level) or "" },
-        { "[class]", classLabel(lead.class) },
-        { "[role]", D.NeededRoles(r) },
+        { "%[activity%]", D.ActivityName(r) },
+        { "%[level%]", playerLevelText() },
+        { "%[class%]", playerClassText() },
+        { "%[role%]", D.NeededRoles(r) },
     }
     local msg = tpl
     for _, v in ipairs(vars) do

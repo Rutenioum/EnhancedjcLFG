@@ -401,13 +401,7 @@ local function noteBox(row)
     return fs
 end
 
--- Top bar: three role switches, then 过滤 -------------------------------
-
-local CHIPS = {
-    { key = "wantTank", label = "坦克", tip = "需要坦克的队伍，或能担任坦克的队友" },
-    { key = "wantHealer", label = "治疗", tip = "需要治疗的队伍，或能担任治疗的队友" },
-    { key = "wantDps", label = "输出", tip = "需要输出的队伍，或能担任输出的队友" },
-}
+-- Shared button skin helper --------------------------------------------
 
 local function framed(b, size)
     b:SetSize(size[1], size[2])
@@ -438,94 +432,6 @@ local function framed(b, size)
         b.jcText = t
     end
     return t
-end
-
-local function chip(f, spec)
-    local key = spec.key
-    local b = f.jcChips and f.jcChips[key]
-    if not b then
-        b = CreateFrame("Button", nil, f)
-        f.jcChips[key] = b
-    end
-    local t = framed(b, { 17, 14 })
-    t:SetText(spec.label)
-    t:SetTextColor(0.66, 0.62, 0.53)
-    b.jcEdge:SetAlpha(0.55)
-
-    if b.jcSpec == spec then return b end
-    b.jcSpec = spec
-
-    b:SetScript("OnClick", function()
-        local s = P.Filter.Settings()
-        s[key] = not s[key]
-        P.Changed()
-        P.Hooks.RefreshChips()
-    end)
-    b:SetScript("OnEnter", function(self)
-        local s = P.Filter.Settings()
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(spec.tip, 1, 1, 1, true)
-        if P.Data.InGroup() then
-            GameTooltip:AddLine("你现在有队伍：只看单人玩家。", 0.7, 0.7, 0.7)
-        elseif P.Data.IsListed() then
-            GameTooltip:AddLine("你已列出自己：同时显示队伍和玩家。", 0.7, 0.7, 0.7)
-        else
-            GameTooltip:AddLine("你现在没队伍：只看队伍。", 0.7, 0.7, 0.7)
-        end
-        GameTooltip:AddLine(s[key] and "点击关闭" or "点击打开", 0.7, 0.7, 0.7)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
-end
-
-local function filterButton(f)
-    local b = st(f).filterBtn
-    if not b then
-        b = CreateFrame("Button", nil, f)
-        st(f).filterBtn = b
-    end
-    local t = framed(b, { 40, 14 })
-    -- Above the list's own header row: the fold toggle sits at the top of the scroll box,
-    -- and a button lying on it takes the clicks meant for the fold.
-    b:ClearAllPoints()
-    b:SetPoint("BOTTOMRIGHT", f.ScrollBox, "TOPRIGHT", -4, 4)
-    t:SetText("过滤")
-    t:SetTextColor(0.9, 0.78, 0.5)
-
-    if b.jcDressed then return b end
-    b.jcDressed = true
-
-    b:SetScript("OnEnter", function()
-        t:SetTextColor(1, 0.88, 0.55)
-        b.jcEdge:SetVertexColor(0.72, 0.6, 0.34)
-    end)
-    b:SetScript("OnLeave", function()
-        t:SetTextColor(0.9, 0.78, 0.5)
-        b.jcEdge:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    end)
-    b:SetScript("OnClick", function()
-        if P.FilterMenu and P.FilterMenu.Toggle then P.FilterMenu.Toggle(b) end
-    end)
-    return b
-end
-
-function H.RefreshChips()
-    local f = browse()
-    if not f or not f.jcChips then return end
-    local s = P.Filter.Settings()
-    for key, b in pairs(f.jcChips) do
-        local bg = b.jcBg
-        if s[key] == true then
-            b.jcText:SetTextColor(1, 0.86, 0.5)
-            b.jcEdge:SetAlpha(1)
-            if bg then bg:SetVertexColor(0.30, 0.24, 0.12, 0.95) end
-        else
-            b.jcText:SetTextColor(0.66, 0.62, 0.53)
-            b.jcEdge:SetAlpha(0.55)
-            if bg then bg:SetVertexColor(0.16, 0.14, 0.10, 0.95) end
-        end
-    end
 end
 
 -- Row decoration -------------------------------------------------------
@@ -1037,7 +943,6 @@ local function run(f)
             end
         end
     end
-    H.RefreshChips()
     if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
 end
 
@@ -1178,7 +1083,10 @@ function H.WrapBuild(f)
             return
         end
         if state ~= "clean" then return original(self, ...) end
-        if applying or (P.Filter.ActiveCount() == 0 and P.Block.Count() == 0) then return original(self, ...) end
+        if applying or (P.Filter.ActiveCount() == 0 and P.Block.Count() == 0) then
+            st(self).dropped = 0
+            return original(self, ...)
+        end
 
         local api = C_LFGList
         local real = api.GetFilteredSearchResults
@@ -1467,9 +1375,13 @@ function H.Install()
             end
             nb:ClearAllPoints()
             nb:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
-            -- 启用状态与皮肤呈现实时跟随原生「发送信息」：
+            -- 启用状态与皮肤呈现跟随原生「发送信息」（0.15 秒节流，避免每帧冗余查询）：
             -- 原生三段贴图存在且可见时照搬，被换肤插件剥皮或隐藏时自动切换自绘底框。
-            nb:SetScript("OnUpdate", function(self)
+            local syncAcc = 0.15
+            nb:SetScript("OnUpdate", function(self, elapsed)
+                syncAcc = syncAcc + (elapsed or 0)
+                if syncAcc < 0.15 then return end
+                syncAcc = 0
                 local want = false
                 if type(anchor.IsEnabled) == "function" then
                     local ok, en = pcall(anchor.IsEnabled, anchor)
@@ -1577,6 +1489,11 @@ end)
 P.On("PLAYER_LOGIN", function()
     if P.Hooks.Install() then P.Hooks.Schedule() end
 end)
+
+function H.DroppedCount()
+    local f = browse()
+    return f and st(f).dropped or 0
+end
 
 -- 诊断：把「这一版凭什么判断能不能碰」摊开，玩家下次报错时能直接看出是哪一种状态。
 -- /jclfg 诊断 会把它打出来。

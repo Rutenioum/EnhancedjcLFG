@@ -15,8 +15,15 @@ local function range(text)
     return nil
 end
 
+local function syncUI()
+    P.Changed()
+    if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
+    if P.FilterMenu and P.FilterMenu.Refresh then P.FilterMenu.Refresh() end
+end
+
 local function status()
     local s = P.Filter.Settings()
+    local r = P.Filter.BlockRules()
     local parts = {}
     if s.levelMin or s.levelMax then
         parts[#parts + 1] = "等级 " .. tostring(s.levelMin or 1) .. "-" .. tostring(s.levelMax or 60)
@@ -30,15 +37,25 @@ local function status()
     if s.wantTank then parts[#parts + 1] = tail .. "坦克" end
     if s.wantHealer then parts[#parts + 1] = tail .. "治疗" end
     if s.wantDps then parts[#parts + 1] = tail .. "输出" end
+    if s.q then parts[#parts + 1] = "搜索:" .. s.q end
+    if s.newcomer then parts[#parts + 1] = "新手" end
+    if s.hasNote then parts[#parts + 1] = "有备注" end
     local text = #parts > 0 and table.concat(parts, " · ") or "没有过滤条件"
     local stateText = inGroup and "当前有队伍，找队友" or (listed and "当前已列出自己，同时显示队伍和玩家" or "当前没队伍，找工作")
     P.Say(stateText .. "　过滤：" .. text)
+
+    local rules = {}
+    if r.multiAct then rules[#rules + 1] = "活动数 ≥ " .. r.multiAct .. " 项" end
+    if r.keywords then rules[#rules + 1] = "关键字：" .. r.keywords end
+    if #rules > 0 then
+        P.Say("防广告屏蔽：" .. table.concat(rules, " ｜ "))
+    end
 end
 
 local function help()
     P.Say("等级 10-60 ｜ 人数 3-5 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置 ｜ 诊断 ｜ 兼容")
-    P.Say("屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽")
-    P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件。")
+    P.Say("多活动 4 ｜ 关键字 全需 or 点菜 ｜ 屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽")
+    P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件与防广告屏蔽。")
 end
 
 -- 屏蔽：按键与命令走同一个入口 -----------------------------------------
@@ -149,24 +166,56 @@ local function handle(msg)
         end
         if rest == "清" or rest == "clear" then
             s.levelMin, s.levelMax = nil, nil
-            P.Say("等级条件已清除"); P.Changed(); return
+            P.Say("等级条件已清除"); syncUI(); return
         end
         local lo, hi = range(rest)
-        if not lo then P.Say("写法：/jclfg 等级 10-60"); return end
+        if not lo or lo < 1 or hi > 60 or lo > hi then P.Say("写法：/jclfg 等级 10-60"); return end
         s.levelMin, s.levelMax = lo, hi
-        P.Say("等级 " .. lo .. "-" .. hi); P.Changed(); return
+        P.Say("等级 " .. lo .. "-" .. hi); syncUI(); return
     end
 
     if head == "人数" or head == "size" then
         local s = P.Filter.Settings()
         if rest == "清" or rest == "clear" then
             s.sizeMin, s.sizeMax = nil, nil
-            P.Say("人数条件已清除"); P.Changed(); return
+            P.Say("人数条件已清除"); syncUI(); return
         end
         local lo, hi = range(rest)
-        if not lo then P.Say("写法：/jclfg 人数 3-5"); return end
+        if not lo or lo < 1 or hi > 40 or lo > hi then P.Say("写法：/jclfg 人数 3-5"); return end
         s.sizeMin, s.sizeMax = lo, hi
-        P.Say("人数 " .. lo .. "-" .. hi); P.Changed(); return
+        P.Say("人数 " .. lo .. "-" .. hi); syncUI(); return
+    end
+
+    if head == "多活动" or head == "multi" then
+        local r = P.Filter.BlockRules()
+        if rest == "" then
+            P.Say(r.multiAct and ("多活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项") or "没设多活动屏蔽")
+            return
+        end
+        if rest == "清" or rest == "clear" then
+            r.multiAct = nil
+            P.Say("多活动屏蔽已清除"); syncUI(); return
+        end
+        local n = tonumber(rest)
+        if not n or n ~= math.floor(n) or n < 2 or n > 99 then
+            P.Say("写法：/jclfg 多活动 4（填 2-99 的整数，或 /jclfg 多活动 清）"); return
+        end
+        r.multiAct = n
+        P.Say("已开启多活动屏蔽：活动数 ≥ " .. n .. " 项"); syncUI(); return
+    end
+
+    if head == "关键字" or head == "kw" then
+        local r = P.Filter.BlockRules()
+        if rest == "" then
+            P.Say(r.keywords and ("关键字屏蔽：" .. r.keywords) or "没设关键字屏蔽（用法：/jclfg 关键字 全需 or 点菜）")
+            return
+        end
+        if rest == "清" or rest == "clear" then
+            r.keywords = nil
+            P.Say("关键字屏蔽已清除"); syncUI(); return
+        end
+        r.keywords = rest
+        P.Say("已设置关键字屏蔽：" .. rest); syncUI(); return
     end
 
     local toggles = {
@@ -179,7 +228,7 @@ local function handle(msg)
         local s = P.Filter.Settings()
         s[key] = not s[key]
         P.Say((s[key] and "已打开：" or "已关闭：") .. head)
-        P.Changed()
+        syncUI()
         return
     end
 

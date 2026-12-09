@@ -13,6 +13,194 @@ local function number(n, lo, hi)
     return type(n) == "number" and n >= lo and n <= hi and n == math.floor(n)
 end
 
+local function trim(s)
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+
+-- 持久屏蔽规则（存放在 db.blockRules，不随「全部清空」重置）：
+--   multiAct : 整数 2-99，活动数 >= multiAct 时屏蔽
+--   keywords : 队伍备注关键字屏蔽表达式（&/+ 同时满足，or 任一满足，- 排除）
+function F.BlockRules()
+    local r = P.Settings().blockRules
+    if not number(r.multiAct, 2, 99) then r.multiAct = nil end
+    if type(r.keywords) == "string" then
+        r.keywords = trim(r.keywords)
+        if r.keywords == "" then r.keywords = nil end
+    else
+        r.keywords = nil
+    end
+    return r
+end
+
+-- 关键字表达式解析器 ---------------------------------------------------
+-- 语法：& 或 + 表示同时满足，or 表示任一满足（忽略大小写），- 表示排除。
+-- 优先级：& / + / -（组内同时满足）高于 or（满足任意一组即命中）。
+
+local kwCacheExpr, kwCacheClauses = nil, nil
+
+local function isAsciiWord(byte)
+    if not byte then return false end
+    return (byte >= 48 and byte <= 57)     -- 0-9
+        or (byte >= 65 and byte <= 90)     -- A-Z
+        or (byte >= 97 and byte <= 122)    -- a-z
+        or byte == 95                      -- _
+end
+
+-- 按独立运算符 or 切分：前后紧邻 ASCII 字母/数字的不拆（避免拆坏 warrior/normal/order）
+local function splitOr(expr)
+    local out = {}
+    local len = #expr
+    local start, i = 1, 1
+    while i <= len - 1 do
+        if string.sub(expr, i, i + 1) == "or" then
+            local prev = i > 1 and string.byte(expr, i - 1) or nil
+            local nextB = (i + 2 <= len) and string.byte(expr, i + 2) or nil
+            if not isAsciiWord(prev) and not isAsciiWord(nextB) then
+                out[#out + 1] = string.sub(expr, start, i - 1)
+                start = i + 2
+                i = start
+            else
+                i = i + 1
+            end
+        else
+            i = i + 1
+        end
+    end
+    out[#out + 1] = string.sub(expr, start)
+    return out
+end
+
+-- 在单个 &/+ 分段内部识别排除前缀 -（允许「G团 -纯G」「点菜-黑上」「-任务」，不拆「1-3」「a-b」）
+local function parsePiece(piece, must, mustNot)
+    piece = trim(piece)
+    if piece == "" then return end
+    local len = #piece
+    local segStart, i = 1, 1
+    local parts = {}
+
+    while i <= len do
+        if string.byte(piece, i) == 45 then -- '-'
+            local prev = i > 1 and string.byte(piece, i - 1) or nil
+            local nextB = i < len and string.byte(piece, i + 1) or nil
+            local isNegOp = false
+            if i == segStart then
+                isNegOp = true
+            elseif prev == 32 or prev == 9 then -- 前面是空白
+                isNegOp = true
+            elseif not (isAsciiWord(prev) and isAsciiWord(nextB)) then
+                -- 非纯英数连词（如中文后直接跟 -词）也按排除处理
+                isNegOp = true
+            end
+            if isNegOp and i > segStart then
+                parts[#parts + 1] = string.sub(piece, segStart, i - 1)
+                segStart = i
+            end
+        end
+        i = i + 1
+    end
+    parts[#parts + 1] = string.sub(piece, segStart)
+
+    for _, seg in ipairs(parts) do
+        seg = trim(seg)
+        if seg ~= "" then
+            if string.byte(seg, 1) == 45 then
+                local term = trim(string.sub(seg, 2))
+                if term ~= "" then mustNot[#mustNot + 1] = term end
+            else
+                must[#must + 1] = seg
+            end
+        end
+    end
+end
+
+function F.CompileKeywords(expr)
+    if type(expr) ~= "string" then return nil end
+    if expr == kwCacheExpr then return kwCacheClauses end
+
+    -- 兼容常见全角符号与空白
+    local norm = expr
+    norm = string.gsub(norm, "　", " ")
+    norm = string.gsub(norm, "＋", "+")
+    norm = string.gsub(norm, "＆", "&")
+    norm = string.gsub(norm, "－", "-")
+    norm = string.lower(trim(norm))
+
+    local clauses = {}
+    if norm ~= "" then
+        for _, rawClause in ipairs(splitOr(norm)) do
+            local must, mustNot = {}, {}
+            local c = trim(rawClause)
+            if c ~= "" then
+                -- 按 & 或 + 切分同时满足的条件
+                local start, len = 1, #c
+                for i = 1, len + 1 do
+                    local b = i <= len and string.byte(c, i) or nil
+                    if b == nil or b == 38 or b == 43 then -- EOF / '&' / '+'
+                        parsePiece(string.sub(c, start, i - 1), must, mustNot)
+                        start = i + 1
+                    end
+                end
+            end
+            if #must > 0 or #mustNot > 0 then
+                clauses[#clauses + 1] = { must = must, mustNot = mustNot }
+            end
+        end
+    end
+
+    kwCacheExpr = expr
+    kwCacheClauses = (#clauses > 0) and clauses or nil
+    return kwCacheClauses
+end
+
+-- 判断文本是否命中关键字规则（空文本或未展开的 |K...|k 令牌不误判）
+function F.MatchKeywords(text, expr)
+    if type(text) ~= "string" or text == "" then return false end
+    if string.find(text, "|K", 1, true) then return false end
+    local clauses = F.CompileKeywords(expr)
+    if not clauses then return false end
+
+    local hay = string.lower(text)
+    for i = 1, #clauses do
+        local c = clauses[i]
+        local ok = true
+        for j = 1, #c.must do
+            if not string.find(hay, c.must[j], 1, true) then ok = false break end
+        end
+        if ok then
+            for j = 1, #c.mustNot do
+                if string.find(hay, c.mustNot[j], 1, true) then ok = false break end
+            end
+        end
+        if ok then return true end
+    end
+    return false
+end
+
+function F.RuleCount()
+    local r = F.BlockRules()
+    local n = 0
+    if r.multiAct then n = n + 1 end
+    if r.keywords then n = n + 1 end
+    return n
+end
+
+-- 过滤面板内生效的条件数量（用于顶部「过滤」按钮高亮和计数）
+function F.PanelActiveCount()
+    local s = F.Settings()
+    local r = F.BlockRules()
+    local n = 0
+    if s.levelMin or s.levelMax then n = n + 1 end
+    if s.sizeMin or s.sizeMax then n = n + 1 end
+    if s.q then n = n + 1 end
+    if s.newcomer then n = n + 1 end
+    if s.hasNote then n = n + 1 end
+    if r.multiAct then n = n + 1 end
+    if r.keywords then n = n + 1 end
+    return n
+end
+
 function F.Settings()
     local s = P.Settings().filter
     for _, key in ipairs({ "levelMin", "levelMax", "sizeMin", "sizeMax" }) do
@@ -68,7 +256,7 @@ function F.ActiveCount()
     if s.newcomer then n = n + 1 end
     if s.hasNote then n = n + 1 end
     if s.q then n = n + 1 end
-    return n
+    return n + F.RuleCount()
 end
 
 -- The three role switches, read against the player's own situation.
@@ -114,13 +302,22 @@ end
 -- true when the listing is to be dropped.
 function F.Verdict(r)
     if type(r) ~= "table" then return nil end
+
+    -- 持久屏蔽规则优先判定：零额外 API 开销，先把广告队拦掉
+    local rules = F.BlockRules()
+    if rules.multiAct and P.Data.ActivityCount(r) >= rules.multiAct then
+        return "mismatch"
+    end
+    if rules.keywords and F.MatchKeywords(r.note, rules.keywords) then
+        return "mismatch"
+    end
+
     local lead = type(r.lead) == "table" and r.lead or {}
 
     local s = F.Settings()
     if not rolePass(r, s, P.Data.InGroup(), P.Data.IsListed()) then return "mismatch" end
 
-    -- 新手玩家 / 有备注：只判「有没有」，绝不读备注内容
-    -- （这个客户端的 comment 是 |Kt951|k 这类占位符，读不到文字，只能判非空）
+    -- 新手玩家 / 有备注
     if s.newcomer and r.friendly ~= true then return "mismatch" end
     if s.hasNote and type(r.note) ~= "string" then return "mismatch" end
 
