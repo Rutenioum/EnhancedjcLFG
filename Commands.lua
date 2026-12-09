@@ -44,18 +44,15 @@ local function status()
     local stateText = inGroup and "当前有队伍，找队友" or (listed and "当前已列出自己，同时显示队伍和玩家" or "当前没队伍，找工作")
     P.Say(stateText .. "　过滤：" .. text)
 
-    local rules = {}
-    if r.multiAct then rules[#rules + 1] = "活动数 ≥ " .. r.multiAct .. " 项" end
-    if r.keywords then rules[#rules + 1] = "关键字：" .. r.keywords end
-    if #rules > 0 then
-        P.Say("防广告屏蔽：" .. table.concat(rules, " ｜ "))
+    if r.multiAct then
+        P.Say("多活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项")
     end
 end
 
 local function help()
-    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置 ｜ 诊断 ｜ 兼容")
-    P.Say("多活动 4 ｜ 关键字 全需 or 点菜 ｜ 屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽")
-    P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件与防广告屏蔽。")
+    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 多活动 4 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置 ｜ 诊断 ｜ 兼容")
+    P.Say("屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽")
+    P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件。")
 end
 
 -- 屏蔽：按键与命令走同一个入口 -----------------------------------------
@@ -202,20 +199,6 @@ local function handle(msg)
         end
         r.multiAct = n
         P.Say("已开启多活动屏蔽：活动数 ≥ " .. n .. " 项"); syncUI(); return
-    end
-
-    if head == "关键字" or head == "kw" then
-        local r = P.Filter.BlockRules()
-        if rest == "" then
-            P.Say(r.keywords and ("关键字屏蔽：" .. r.keywords) or "没设关键字屏蔽（用法：/jclfg 关键字 全需 or 点菜）")
-            return
-        end
-        if rest == "清" or rest == "clear" then
-            r.keywords = nil
-            P.Say("关键字屏蔽已清除"); syncUI(); return
-        end
-        r.keywords = rest
-        P.Say("已设置关键字屏蔽：" .. rest); syncUI(); return
     end
 
     local toggles = {

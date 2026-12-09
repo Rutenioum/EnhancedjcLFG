@@ -9,7 +9,7 @@ local ADDON, P = ...
 local M = {}
 P.FilterMenu = M
 
-local WIDTH = 256
+local WIDTH = 236
 local FONT = "GameFontNormalSmall"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD = { 0.46, 0.38, 0.22 }
@@ -144,14 +144,6 @@ function M.PaintMulti()
     paintBox(p.multiBox, false)
 end
 
-function M.PaintKeywords()
-    local p = M.panel
-    if not p or not p.kwBox then return end
-    local r = blockRules()
-    p.kwBox:SetText(r.keywords or "")
-    p.kwBox.jcHint:SetShown((r.keywords or "") == "")
-end
-
 function M.Paint()
     local p = M.panel
     if not p then return end
@@ -163,9 +155,8 @@ function M.Paint()
         p.search.jcHint:SetShown((s.q or "") == "")
     end
 
-    -- 持久屏蔽框：没聚焦时回填
+    -- 多活动屏蔽框：没聚焦时回填
     if p.multiBox and not focused(p.multiBox) then M.PaintMulti() end
-    if p.kwBox and not focused(p.kwBox) then M.PaintKeywords() end
 
     -- 开关的勾与字色
     for key, b in pairs(p.toggles or {}) do
@@ -194,7 +185,6 @@ function M.ClearFocus()
     if not p then return end
     if p.search then p.search:ClearFocus() end
     if p.multiBox then p.multiBox:ClearFocus() end
-    if p.kwBox then p.kwBox:ClearFocus() end
     for _, f in ipairs(ORDER) do
         local pair = p.boxes[f.key]
         if pair then
@@ -394,7 +384,6 @@ end
 
 -- 输入停顿再筛：每次改动只记一个代数，0.35 秒后只有最新那一次真的重建列表
 local searchGen = 0
-local kwGen = 0
 
 local function applySearch(p)
     local e = p.search
@@ -410,18 +399,16 @@ local function applySearch(p)
     if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
 end
 
-local function applyKeywords(p)
-    local e = p.kwBox
-    if not e then return end
-    local text = e:GetText() or ""
-    text = string.gsub(text, "^%s+", "")
-    text = string.gsub(text, "%s+$", "")
-    local r = blockRules()
-    local want = (text ~= "") and text or nil
-    if r.keywords == want then return end
-    r.keywords = want
-    P.Changed()
-    if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
+-- 重置过滤时先清掉搜索框再失焦，防止 OnEditFocusLost 把旧输入重新写回配置
+function M.OnReset()
+    searchGen = searchGen + 1
+    local p = M.panel
+    if p and p.search then
+        p.search:SetText("")
+        p.search.jcHint:Show()
+    end
+    M.ClearFocus()
+    M.Paint()
 end
 
 function M.Build()
@@ -474,7 +461,58 @@ function M.Build()
         y = y - 24
     end
 
-    -- 分隔线：上面是数字区间，下面是搜索 / 开关
+    -- 多活动屏蔽：选择活动数 >= N 时自动屏蔽
+    local mLabel = p:CreateFontString(nil, "OVERLAY", FONT)
+    mLabel:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
+    mLabel:SetText("多活动屏蔽")
+    mLabel:SetTextColor(0.92, 0.88, 0.76)
+
+    local mUnit = p:CreateFontString(nil, "OVERLAY", FONT)
+    mUnit:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 1)
+    mUnit:SetText("项")
+    mUnit:SetTextColor(0.74, 0.70, 0.60)
+
+    local mBox = CreateFrame("EditBox", nil, p)
+    mBox:SetSize(34, 16)
+    mBox:SetPoint("TOPRIGHT", p, "TOPRIGHT", -28, y - 1)
+    mBox:SetAutoFocus(false)
+    mBox:SetMaxLetters(2)
+    mBox:SetNumeric(true)
+    mBox:SetFontObject(GameFontNormalSmall)
+    mBox:SetJustifyH("CENTER")
+    mBox:SetTextInsets(2, 2, 0, 0)
+    local mBg = mBox:CreateTexture(nil, "BACKGROUND")
+    mBg:SetTexture(WHITE)
+    mBg:SetAllPoints(mBox)
+    mBox.jcBg = mBg
+    boxEdge(mBox)
+    paintBox(mBox, false)
+    mBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    mBox:SetScript("OnEnterPressed", function(self)
+        M.ApplyMulti()
+        self:ClearFocus()
+    end)
+    mBox:SetScript("OnEditFocusLost", function() M.ApplyMulti(true) end)
+    mBox:SetScript("OnEscapePressed", function(self)
+        M.PaintMulti()
+        self:ClearFocus()
+    end)
+    mBox:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("多活动队伍屏蔽", 1, 0.88, 0.55)
+        GameTooltip:AddLine("勾选 N 项及以上活动的队伍将被自动屏蔽（2-99，留空不限）。", 0.84, 0.82, 0.78, true)
+        GameTooltip:Show()
+    end)
+    mBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.multiBox = mBox
+
+    local mGe = p:CreateFontString(nil, "OVERLAY", FONT)
+    mGe:SetPoint("TOPRIGHT", p, "TOPRIGHT", -66, y - 1)
+    mGe:SetText("≥")
+    mGe:SetTextColor(0.66, 0.62, 0.53)
+    y = y - 24
+
+    -- 分隔线：上面是数值条件，下面是搜索 / 开关
     y = y - 4
     makeDivider(p, y)
 
@@ -531,132 +569,8 @@ function M.Build()
         y = y - 18
     end
 
-    -- 分隔线：持久防广告屏蔽区（点击「清空全部过滤」时不重置）
-    y = y - 4
-    makeDivider(p, y)
-
-    y = y - 8
-    local secTitle = p:CreateFontString(nil, "OVERLAY", FONT)
-    secTitle:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
-    secTitle:SetText("防广告屏蔽")
-    secTitle:SetTextColor(0.86, 0.73, 0.42)
-
-    local secTag = p:CreateFontString(nil, "OVERLAY", FONT)
-    secTag:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y)
-    secTag:SetText("清空过滤不重置")
-    secTag:SetTextColor(0.55, 0.52, 0.45)
-
-    -- 多活动屏蔽：选择活动数 >= N 时自动屏蔽
-    y = y - 18
-    local mLabel = p:CreateFontString(nil, "OVERLAY", FONT)
-    mLabel:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
-    mLabel:SetText("多活动屏蔽")
-    mLabel:SetTextColor(0.92, 0.88, 0.76)
-
-    local mUnit = p:CreateFontString(nil, "OVERLAY", FONT)
-    mUnit:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 1)
-    mUnit:SetText("项")
-    mUnit:SetTextColor(0.74, 0.70, 0.60)
-
-    local mBox = CreateFrame("EditBox", nil, p)
-    mBox:SetSize(34, 16)
-    mBox:SetPoint("TOPRIGHT", p, "TOPRIGHT", -28, y - 1)
-    mBox:SetAutoFocus(false)
-    mBox:SetMaxLetters(2)
-    mBox:SetNumeric(true)
-    mBox:SetFontObject(GameFontNormalSmall)
-    mBox:SetJustifyH("CENTER")
-    mBox:SetTextInsets(2, 2, 0, 0)
-    local mBg = mBox:CreateTexture(nil, "BACKGROUND")
-    mBg:SetTexture(WHITE)
-    mBg:SetAllPoints(mBox)
-    mBox.jcBg = mBg
-    boxEdge(mBox)
-    paintBox(mBox, false)
-    mBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    mBox:SetScript("OnEnterPressed", function(self)
-        M.ApplyMulti()
-        self:ClearFocus()
-    end)
-    mBox:SetScript("OnEditFocusLost", function() M.ApplyMulti(true) end)
-    mBox:SetScript("OnEscapePressed", function(self)
-        M.PaintMulti()
-        self:ClearFocus()
-    end)
-    mBox:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("多活动队伍屏蔽", 1, 0.88, 0.55)
-        GameTooltip:AddLine("填写数字 N（2-99），勾选 N 项及以上活动的队伍将被自动屏蔽。", 0.84, 0.82, 0.78, true)
-        GameTooltip:AddLine("例：填 4 即屏蔽选了 4 个或更多活动的广告队；留空不限制。", 0.72, 0.70, 0.64, true)
-        GameTooltip:Show()
-    end)
-    mBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    p.multiBox = mBox
-
-    local mGe = p:CreateFontString(nil, "OVERLAY", FONT)
-    mGe:SetPoint("TOPRIGHT", p, "TOPRIGHT", -66, y - 1)
-    mGe:SetText("活动数 ≥")
-    mGe:SetTextColor(0.66, 0.62, 0.53)
-
-    -- 队伍描述关键字屏蔽
-    y = y - 24
-    p.kwBox = makeTextBox(p, y, "描述关键字屏蔽（如：全需 or 点菜）", 160, 18)
-    p.kwBox:SetScript("OnTextChanged", function(self, userInput)
-        self.jcHint:SetShown((self:GetText() or "") == "")
-        if userInput == false then return end
-        kwGen = kwGen + 1
-        local gen = kwGen
-        if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
-            C_Timer.After(0.35, function()
-                if gen ~= kwGen then return end
-                applyKeywords(p)
-            end)
-        else
-            applyKeywords(p)
-        end
-    end)
-    p.kwBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() self.jcHint:Hide() end)
-    p.kwBox:SetScript("OnEditFocusLost", function(self)
-        kwGen = kwGen + 1
-        applyKeywords(p)
-        self.jcHint:SetShown((self:GetText() or "") == "")
-    end)
-    p.kwBox:SetScript("OnEnterPressed", function(self)
-        kwGen = kwGen + 1
-        applyKeywords(p)
-        self:ClearFocus()
-    end)
-    p.kwBox:SetScript("OnEscapePressed", function(self)
-        kwGen = kwGen + 1
-        M.PaintKeywords()
-        self:ClearFocus()
-    end)
-    p.kwBox:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("队伍描述关键字屏蔽", 1, 0.88, 0.55)
-        GameTooltip:AddLine("& 或 + ：同时满足（例：黑下+点菜）", 0.84, 0.82, 0.78, true)
-        GameTooltip:AddLine("or ：任一满足（例：全需 or 点菜 or G团）", 0.84, 0.82, 0.78, true)
-        GameTooltip:AddLine("- ：排除（例：G团 -纯G，含G团且不含纯G）", 0.84, 0.82, 0.78, true)
-        GameTooltip:AddLine("组合示例：全需 or 黑下+点菜 or G团 -纯G", 0.72, 0.88, 0.72, true)
-        GameTooltip:AddLine("留空不启用；点击「清空过滤」不会清除此项。", 0.65, 0.63, 0.58, true)
-        GameTooltip:Show()
-    end)
-    p.kwBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    y = y - 22
-    local kwNote = p:CreateFontString(nil, "OVERLAY", FONT)
-    kwNote:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
-    kwNote:SetWidth(WIDTH - 24)
-    kwNote:SetJustifyH("LEFT")
-    kwNote:SetWordWrap(true)
-    kwNote:SetText("规则：&/+ 同时满足，or 任一满足，- 排除\n例：全需 or 黑下+点菜 or G团 -纯G")
-    kwNote:SetTextColor(0.55, 0.52, 0.45)
-
-    -- 密语管理 / 屏蔽名单
-    y = y - 34
-    makeDivider(p, y)
-
-    y = y - 4
+    -- 管理面板入口：密语管理 / 屏蔽名单
+    y = y - 6
     local wBtn = actionButton(p, "密语管理", function()
         if P.WhisperUI and P.WhisperUI.Toggle then P.WhisperUI.Toggle() end
         M.Hide()
@@ -681,7 +595,7 @@ function M.Build()
     note:SetWidth(WIDTH - 24)
     note:SetJustifyH("LEFT")
     note:SetWordWrap(true)
-    note:SetText("空＝不限；区间只填一端自动补全。\n回车应用，Esc 取消。")
+    note:SetText("空＝不限；只填一端补全。\n回车应用，Esc 取消。")
     note:SetTextColor(0.55, 0.52, 0.45)
 
     local clear = actionButton(p, "清空全部过滤", function()
@@ -689,15 +603,13 @@ function M.Build()
         M.Paint()
         if P.Bar and P.Bar.MenuRefresh then P.Bar.MenuRefresh() end
     end)
-    clear:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y - 34)
-    clear:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 34)
+    clear:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y - 38)
+    clear:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 38)
 
-    p:SetHeight(-y + 58)
+    p:SetHeight(-y + 62)
     p:SetScript("OnHide", function()
         searchGen = searchGen + 1
-        kwGen = kwGen + 1
         applySearch(p)
-        applyKeywords(p)
         M.ApplyMulti(true)
         M.ClearFocus()
     end)

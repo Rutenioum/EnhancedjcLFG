@@ -195,10 +195,7 @@ local function onEnter(b)
     if spec.key == "filter" then
         local r = P.Filter and P.Filter.BlockRules and P.Filter.BlockRules()
         if r and r.multiAct then
-            GameTooltip:AddLine("多活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项", 0.90, 0.78, 0.50)
-        end
-        if r and r.keywords then
-            GameTooltip:AddLine("关键字屏蔽：" .. r.keywords, 0.90, 0.78, 0.50, true)
+            GameTooltip:AddLine("多活动屏蔽：≥ " .. r.multiAct .. " 项", 0.90, 0.78, 0.50)
         end
         local dropped = P.Hooks and P.Hooks.DroppedCount and P.Hooks.DroppedCount() or 0
         if dropped > 0 then
@@ -566,10 +563,10 @@ local ROW1 = {
     -- 第 2 列 204-284
     { key = "classes", width = BW, name = "包含职业", tip = { "包含职业", "队里要凑齐这些职业才显示。可多选，面板不关。" } },
     -- 第 1 列 120-200（坦克按钮正上方）
-    { key = "clear", width = BW, name = "全部清空", tip = { "全部清空", "清空临时过滤条件（职责、职业、排序、等级、人数、搜索等）；防广告屏蔽与屏蔽名单不动。" } },
+    { key = "clear", width = BW, name = "全部清空", tip = { "全部清空", "清空临时过滤条件（职责、职业、排序、等级、人数、搜索等）；多活动屏蔽与屏蔽名单不动。" } },
 }
 local ROW2 = {
-    { key = "filter", width = BW, name = "过滤", tip = { "过滤", "等级、人数、搜索、新手、有备注、防广告屏蔽（多活动/关键字）、密语管理、屏蔽名单都在这里。" } },
+    { key = "filter", width = BW, name = "过滤", tip = { "过滤", "等级、人数、多活动屏蔽、搜索、密语管理、屏蔽名单都在这里。" } },
     { key = "wantDps", width = BW, name = "输出", tip = { "输出", "只看还缺输出的队伍；有队伍时只看能打输出的人；单人列出自己时两者都显示。" } },
     { key = "wantHealer", width = BW, name = "治疗", tip = { "治疗", "只看还缺治疗的队伍；有队伍时只看能当治疗的人；单人列出自己时两者都显示。" } },
     { key = "wantTank", width = BW, name = "坦克", tip = { "坦克", "只看还缺坦克的队伍；有队伍时只看能当坦克的人；单人列出自己时两者都显示。" } },
