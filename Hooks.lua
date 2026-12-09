@@ -429,6 +429,7 @@ local function framed(b, size)
         t = b:CreateFontString(nil, "OVERLAY", FONT)
         t:SetAllPoints(b)
         t:SetJustifyH("CENTER")
+        t:SetJustifyV("MIDDLE")
         b.jcText = t
     end
     return t
@@ -437,15 +438,13 @@ end
 -- Row decoration -------------------------------------------------------
 
 -- 行内按钮与让位常量：必须定义在 decorate 之前。decorate 和 run 都要用。
--- 曾经把它们放在 decorate 之后，Lua 的 local 先定义后使用，导致 decorate 里
--- LEAD_RIGHT_ROOM 是 nil、算术抛错，run() 被 pcall 中断，备注和按钮全没画出来。
-local BLOCK_BTN = { w = 30, h = 12, right = 6, room = 38, font = 11 }
-local WHISPER_BTN = { w = 30, h = 12, right = 6, font = 11 }
--- 「密语」移到第一行右上角、「屏蔽」移到行中线后，第三行不再有按钮，备注可占满整行
-local ROW_BTN_ROOM = 0
--- 行高 72：第一行 Y1=-14，中线约 -36，屏蔽放这里
-local BLOCK_Y = -36
--- 第一行右上角密语按钮给等级/地区文本让出的宽度
+-- 两个按钮各 38×17，以行右中点（RIGHT）下偏 3px 对称居中（原生高亮底框中心比 row 略偏下），
+-- 间距 4px；同时为第一行和第三行备注自动让出右侧宽度，避免文字压到按钮。
+local BLOCK_BTN = { w = 38, h = 17, right = 4, font = 12 }
+local WHISPER_BTN = { w = 38, h = 17, right = 4, font = 12 }
+local BTN_CENTER_Y = -3
+local BTN_HALF_GAP = 2
+local ROW_BTN_ROOM = BLOCK_BTN.w + BLOCK_BTN.right + 6
 local LEAD_RIGHT_ROOM = WHISPER_BTN.w + WHISPER_BTN.right + 6
 
 local function decorate(row, r)
@@ -537,12 +536,13 @@ local function blockButton(row)
     do
         local t = b.jcText
         local path = t:GetFont()
-        -- 「屏蔽」两个字在 GameFontNormalSmall 下有 32.8px，30 的宽度放不下，字号降到 11
         if path then t:SetFont(path, BLOCK_BTN.font, "") end
+        t:SetJustifyH("CENTER")
+        t:SetJustifyV("MIDDLE")
     end
     b.jcText:SetText("屏蔽")
     b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", row, "TOPRIGHT", -BLOCK_BTN.right, BLOCK_Y)
+    b:SetPoint("TOPRIGHT", row, "RIGHT", -BLOCK_BTN.right, BTN_CENTER_Y - BTN_HALF_GAP)
     b:Show()
     return b
 end
@@ -600,10 +600,12 @@ local function whisperButton(row)
         local t = b.jcText
         local path = t:GetFont()
         if path then t:SetFont(path, WHISPER_BTN.font, "") end
+        t:SetJustifyH("CENTER")
+        t:SetJustifyV("MIDDLE")
     end
     b.jcText:SetText("密语")
     b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", row, "TOPRIGHT", -WHISPER_BTN.right, Y1 + 3)
+    b:SetPoint("BOTTOMRIGHT", row, "RIGHT", -WHISPER_BTN.right, BTN_CENTER_Y + BTN_HALF_GAP)
     b:Show()
     return b
 end
