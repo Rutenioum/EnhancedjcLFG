@@ -44,14 +44,18 @@ local function status()
     local stateText = inGroup and "当前有队伍，找队友" or (listed and "当前已列出自己，同时显示队伍和玩家" or "当前没队伍，找工作")
     P.Say(stateText .. "　过滤：" .. text)
 
-    if r.multiAct then
-        P.Say("多活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项")
+    local rules = {}
+    if r.multiAct then rules[#rules + 1] = "多活动 ≥ " .. r.multiAct .. " 项" end
+    if r.maxAgeMin then rules[#rules + 1] = "超时 ≥ " .. r.maxAgeMin .. " 分钟" end
+    if r.blockAnyMember then rules[#rules + 1] = "屏蔽名单查全队" end
+    if #rules > 0 then
+        P.Say("屏蔽规则：" .. table.concat(rules, " ｜ "))
     end
 end
 
 local function help()
-    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 多活动 4 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置 ｜ 诊断 ｜ 兼容")
-    P.Say("屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽")
+    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 多活动 4 ｜ 超时 30 ｜ 全队屏蔽 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置")
+    P.Say("屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽 ｜ 诊断 ｜ 兼容")
     P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件。")
 end
 
@@ -199,6 +203,32 @@ local function handle(msg)
         end
         r.multiAct = n
         P.Say("已开启多活动屏蔽：活动数 ≥ " .. n .. " 项"); syncUI(); return
+    end
+
+    if head == "超时" or head == "age" then
+        local r = P.Filter.BlockRules()
+        if rest == "" then
+            P.Say(r.maxAgeMin and ("超时屏蔽：挂单 ≥ " .. r.maxAgeMin .. " 分钟") or "没设超时屏蔽")
+            return
+        end
+        if rest == "清" or rest == "clear" then
+            r.maxAgeMin = nil
+            P.Say("超时屏蔽已清除"); syncUI(); return
+        end
+        local n = tonumber(rest)
+        if not n or n ~= math.floor(n) or n < 1 or n > 999 then
+            P.Say("写法：/jclfg 超时 30（填 1-999 的整数分钟，或 /jclfg 超时 清）"); return
+        end
+        r.maxAgeMin = n
+        P.Say("已开启超时屏蔽：挂单 ≥ " .. n .. " 分钟"); syncUI(); return
+    end
+
+    if head == "全队屏蔽" or head == "blockany" then
+        local r = P.Filter.BlockRules()
+        if r.blockAnyMember == true then r.blockAnyMember = nil else r.blockAnyMember = true end
+        P.Say(r.blockAnyMember and "已开启：屏蔽名单查全队成员" or "已关闭：屏蔽名单仅检查队长")
+        syncUI()
+        return
     end
 
     local toggles = {

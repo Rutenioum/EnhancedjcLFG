@@ -13,11 +13,17 @@ local WIDTH = 236
 local FONT = "GameFontNormalSmall"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD = { 0.46, 0.38, 0.22 }
-local MULTI_MIN, MULTI_MAX = 2, 99
 
 local ORDER = {
     { key = "level", label = "队长等级", loKey = "levelMin", hiKey = "levelMax", min = 1, max = 60 },
     { key = "size", label = "队伍人数", loKey = "sizeMin", hiKey = "sizeMax", min = 1, max = 40 },
+}
+
+local RULE_NUMS = {
+    { key = "multiAct", label = "多活动屏蔽", unit = "项", min = 2, max = 99, maxLetters = 2,
+      tipTitle = "多活动队伍屏蔽", tipBody = "勾选 N 项及以上活动的队伍将被自动屏蔽（2-99，留空不限）。" },
+    { key = "maxAgeMin", label = "超时屏蔽", unit = "分", min = 1, max = 999, maxLetters = 3,
+      tipTitle = "挂单超时屏蔽", tipBody = "挂单时长达到 N 分钟及以上的队伍将被自动屏蔽（1-999，留空不限）。" },
 }
 
 local function settings() return P.Filter.Settings() end
@@ -136,18 +142,20 @@ function M.PaintField(f)
     paintBox(pair.hi, false)
 end
 
-function M.PaintMulti()
+function M.PaintRuleNum(spec)
     local p = M.panel
-    if not p or not p.multiBox then return end
+    local box = p and p.ruleBoxes and p.ruleBoxes[spec.key]
+    if not box then return end
     local r = blockRules()
-    p.multiBox:SetText(r.multiAct and tostring(r.multiAct) or "")
-    paintBox(p.multiBox, false)
+    box:SetText(r[spec.key] and tostring(r[spec.key]) or "")
+    paintBox(box, false)
 end
 
 function M.Paint()
     local p = M.panel
     if not p then return end
     local s = settings()
+    local r = blockRules()
 
     -- 搜索框：没聚焦时跟着存档回填（聚焦时别抢玩家正在打的字）
     if p.search and not focused(p.search) then
@@ -155,12 +163,25 @@ function M.Paint()
         p.search.jcHint:SetShown((s.q or "") == "")
     end
 
-    -- 多活动屏蔽框：没聚焦时回填
-    if p.multiBox and not focused(p.multiBox) then M.PaintMulti() end
+    -- 持久屏蔽数字框：没聚焦时回填
+    for _, spec in ipairs(RULE_NUMS) do
+        local box = p.ruleBoxes and p.ruleBoxes[spec.key]
+        if box and not focused(box) then M.PaintRuleNum(spec) end
+    end
 
-    -- 开关的勾与字色
+    -- 开关的勾与字色（临时开关 + 持久开关）
     for key, b in pairs(p.toggles or {}) do
         local on = (s[key] == true)
+        if on then
+            b.jcMark:Show()
+            b.jcText:SetTextColor(1, 0.90, 0.62)
+        else
+            b.jcMark:Hide()
+            b.jcText:SetTextColor(0.84, 0.80, 0.70)
+        end
+    end
+    for key, b in pairs(p.ruleToggles or {}) do
+        local on = (r[key] == true)
         if on then
             b.jcMark:Show()
             b.jcText:SetTextColor(1, 0.90, 0.62)
@@ -184,7 +205,10 @@ function M.ClearFocus()
     local p = M.panel
     if not p then return end
     if p.search then p.search:ClearFocus() end
-    if p.multiBox then p.multiBox:ClearFocus() end
+    for _, spec in ipairs(RULE_NUMS) do
+        local box = p.ruleBoxes and p.ruleBoxes[spec.key]
+        if box then box:ClearFocus() end
+    end
     for _, f in ipairs(ORDER) do
         local pair = p.boxes[f.key]
         if pair then
@@ -194,21 +218,22 @@ function M.ClearFocus()
     end
 end
 
-function M.ApplyMulti(silent)
+function M.ApplyRuleNum(spec, silent)
     local p = M.panel
-    if not p or not p.multiBox then return end
-    local n = read(p.multiBox)
-    if n == false or (n and (n < MULTI_MIN or n > MULTI_MAX)) then
+    local box = p and p.ruleBoxes and p.ruleBoxes[spec.key]
+    if not box then return end
+    local n = read(box)
+    if n == false or (n and (n < spec.min or n > spec.max)) then
         if not silent then
-            P.Say("多活动屏蔽只能填 " .. MULTI_MIN .. "-" .. MULTI_MAX .. " 的整数（留空不限）")
+            P.Say(spec.label .. "只能填 " .. spec.min .. "-" .. spec.max .. " 的整数（留空不限）")
         end
-        paintBox(p.multiBox, true)
+        paintBox(box, true)
         return
     end
     local r = blockRules()
-    local changed = (r.multiAct ~= n)
-    r.multiAct = n
-    M.PaintMulti()
+    local changed = (r[spec.key] ~= n)
+    r[spec.key] = n
+    M.PaintRuleNum(spec)
     if changed then
         P.Changed()
         if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
@@ -461,56 +486,59 @@ function M.Build()
         y = y - 24
     end
 
-    -- 多活动屏蔽：选择活动数 >= N 时自动屏蔽
-    local mLabel = p:CreateFontString(nil, "OVERLAY", FONT)
-    mLabel:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
-    mLabel:SetText("多活动屏蔽")
-    mLabel:SetTextColor(0.92, 0.88, 0.76)
+    -- 持久屏蔽阈值：多活动屏蔽 / 超时屏蔽
+    p.ruleBoxes = {}
+    for _, spec in ipairs(RULE_NUMS) do
+        local label = p:CreateFontString(nil, "OVERLAY", FONT)
+        label:SetPoint("TOPLEFT", p, "TOPLEFT", 12, y)
+        label:SetText(spec.label)
+        label:SetTextColor(0.92, 0.88, 0.76)
 
-    local mUnit = p:CreateFontString(nil, "OVERLAY", FONT)
-    mUnit:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 1)
-    mUnit:SetText("项")
-    mUnit:SetTextColor(0.74, 0.70, 0.60)
+        local unit = p:CreateFontString(nil, "OVERLAY", FONT)
+        unit:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, y - 1)
+        unit:SetText(spec.unit)
+        unit:SetTextColor(0.74, 0.70, 0.60)
 
-    local mBox = CreateFrame("EditBox", nil, p)
-    mBox:SetSize(34, 16)
-    mBox:SetPoint("TOPRIGHT", p, "TOPRIGHT", -28, y - 1)
-    mBox:SetAutoFocus(false)
-    mBox:SetMaxLetters(2)
-    mBox:SetNumeric(true)
-    mBox:SetFontObject(GameFontNormalSmall)
-    mBox:SetJustifyH("CENTER")
-    mBox:SetTextInsets(2, 2, 0, 0)
-    local mBg = mBox:CreateTexture(nil, "BACKGROUND")
-    mBg:SetTexture(WHITE)
-    mBg:SetAllPoints(mBox)
-    mBox.jcBg = mBg
-    boxEdge(mBox)
-    paintBox(mBox, false)
-    mBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    mBox:SetScript("OnEnterPressed", function(self)
-        M.ApplyMulti()
-        self:ClearFocus()
-    end)
-    mBox:SetScript("OnEditFocusLost", function() M.ApplyMulti(true) end)
-    mBox:SetScript("OnEscapePressed", function(self)
-        M.PaintMulti()
-        self:ClearFocus()
-    end)
-    mBox:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("多活动队伍屏蔽", 1, 0.88, 0.55)
-        GameTooltip:AddLine("勾选 N 项及以上活动的队伍将被自动屏蔽（2-99，留空不限）。", 0.84, 0.82, 0.78, true)
-        GameTooltip:Show()
-    end)
-    mBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    p.multiBox = mBox
+        local box = CreateFrame("EditBox", nil, p)
+        box:SetSize(34, 16)
+        box:SetPoint("TOPRIGHT", p, "TOPRIGHT", -28, y - 1)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(spec.maxLetters)
+        box:SetNumeric(true)
+        box:SetFontObject(GameFontNormalSmall)
+        box:SetJustifyH("CENTER")
+        box:SetTextInsets(2, 2, 0, 0)
+        local bg = box:CreateTexture(nil, "BACKGROUND")
+        bg:SetTexture(WHITE)
+        bg:SetAllPoints(box)
+        box.jcBg = bg
+        boxEdge(box)
+        paintBox(box, false)
+        box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        box:SetScript("OnEnterPressed", function(self)
+            M.ApplyRuleNum(spec)
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", function() M.ApplyRuleNum(spec, true) end)
+        box:SetScript("OnEscapePressed", function(self)
+            M.PaintRuleNum(spec)
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(spec.tipTitle, 1, 0.88, 0.55)
+            GameTooltip:AddLine(spec.tipBody, 0.84, 0.82, 0.78, true)
+            GameTooltip:Show()
+        end)
+        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        p.ruleBoxes[spec.key] = box
 
-    local mGe = p:CreateFontString(nil, "OVERLAY", FONT)
-    mGe:SetPoint("TOPRIGHT", p, "TOPRIGHT", -66, y - 1)
-    mGe:SetText("≥")
-    mGe:SetTextColor(0.66, 0.62, 0.53)
-    y = y - 24
+        local ge = p:CreateFontString(nil, "OVERLAY", FONT)
+        ge:SetPoint("TOPRIGHT", p, "TOPRIGHT", -66, y - 1)
+        ge:SetText("≥")
+        ge:SetTextColor(0.66, 0.62, 0.53)
+        y = y - 24
+    end
 
     -- 分隔线：上面是数值条件，下面是搜索 / 开关
     y = y - 4
@@ -569,6 +597,32 @@ function M.Build()
         y = y - 18
     end
 
+    -- 持久开关：屏蔽名单检查全队成员（不随「清空全部过滤」重置）
+    p.ruleToggles = {}
+    do
+        local b = toggleRow(p, y, "屏蔽名单查全队")
+        p.ruleToggles.blockAnyMember = b
+        b:SetScript("OnClick", function()
+            local r = blockRules()
+            if r.blockAnyMember == true then r.blockAnyMember = nil else r.blockAnyMember = true end
+            P.Changed()
+            if P.Bar and P.Bar.Refresh then P.Bar.Refresh() end
+            M.Paint()
+        end)
+        b:SetScript("OnEnter", function(self)
+            self.jcText:SetTextColor(1, 0.88, 0.60)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("屏蔽名单查全队", 1, 0.88, 0.55)
+            GameTooltip:AddLine("开启后，只要队伍内任意成员在屏蔽名单中即隐藏该队（默认仅检查队长）。", 0.84, 0.82, 0.78, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+            M.Paint()
+        end)
+        y = y - 18
+    end
+
     -- 管理面板入口：密语管理 / 屏蔽名单
     y = y - 6
     local wBtn = actionButton(p, "密语管理", function()
@@ -610,7 +664,7 @@ function M.Build()
     p:SetScript("OnHide", function()
         searchGen = searchGen + 1
         applySearch(p)
-        M.ApplyMulti(true)
+        for _, spec in ipairs(RULE_NUMS) do M.ApplyRuleNum(spec, true) end
         M.ClearFocus()
     end)
 

@@ -14,10 +14,14 @@ local function number(n, lo, hi)
 end
 
 -- 持久屏蔽规则（存放在 db.blockRules，不随「全部清空」重置）：
---   multiAct : 整数 2-99，活动数 >= multiAct 时屏蔽
+--   multiAct       : 整数 2-99，活动数 >= multiAct 时屏蔽
+--   maxAgeMin      : 整数 1-999，挂单时长 >= maxAgeMin 分钟时屏蔽
+--   blockAnyMember : 布尔值，屏蔽名单是否检查全队成员
 function F.BlockRules()
     local r = P.Settings().blockRules
     if not number(r.multiAct, 2, 99) then r.multiAct = nil end
+    if not number(r.maxAgeMin, 1, 999) then r.maxAgeMin = nil end
+    r.blockAnyMember = r.blockAnyMember == true or nil
     -- 清理已移除的实验字段
     r.keywords, r.keywordList = nil, nil
     return r
@@ -25,7 +29,10 @@ end
 
 function F.RuleCount()
     local r = F.BlockRules()
-    return r.multiAct and 1 or 0
+    local n = 0
+    if r.multiAct then n = n + 1 end
+    if r.maxAgeMin then n = n + 1 end
+    return n
 end
 
 -- 过滤面板内生效的条件数量（用于顶部「过滤」按钮高亮和计数）
@@ -39,6 +46,8 @@ function F.PanelActiveCount()
     if s.newcomer then n = n + 1 end
     if s.hasNote then n = n + 1 end
     if r.multiAct then n = n + 1 end
+    if r.maxAgeMin then n = n + 1 end
+    if r.blockAnyMember then n = n + 1 end
     return n
 end
 
@@ -144,10 +153,16 @@ end
 function F.Verdict(r)
     if type(r) ~= "table" then return nil end
 
-    -- 多活动屏蔽优先判定：零额外 API 开销，先把广告队拦掉
+    -- 持久屏蔽规则优先判定：零额外 API 开销，先把广告队拦掉
     local rules = F.BlockRules()
     if rules.multiAct and P.Data.ActivityCount(r) >= rules.multiAct then
         return "mismatch"
+    end
+    if rules.maxAgeMin then
+        local age = P.Plain(r.age)
+        if type(age) == "number" and age >= rules.maxAgeMin * 60 then
+            return "mismatch"
+        end
     end
 
     local lead = type(r.lead) == "table" and r.lead or {}

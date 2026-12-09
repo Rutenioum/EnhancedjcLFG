@@ -89,16 +89,32 @@ function B.List()
     return out
 end
 
+function B.AnyMember()
+    local r = P.Filter and P.Filter.BlockRules and P.Filter.BlockRules()
+    return type(r) == "table" and r.blockAnyMember == true
+end
+
 -- The one question the list asks for each result: leave this listing out?
---
--- Only the leader counts in this version. A group led by a stranger is still a group the
--- player may want, so members and notes come later.
+-- 默认只检查队长；开启「屏蔽名单查全队」后，任意队员在屏蔽名单内也会隐藏该队。
 function B.Hides(r)
     if type(r) ~= "table" or r.mine then return false end
+    local blocked = B.Settings().blocked
+    if not next(blocked) then return false end
+
     local lead = type(r.lead) == "table" and P.Plain(r.lead.name) or nil
     local key = B.Key(lead)
-    if not key then return false end
-    return B.Settings().blocked[key] ~= nil
+    if key and blocked[key] ~= nil then return true end
+
+    if B.AnyMember() and not r.solo and P.Data and P.Data.Members then
+        local list = P.Data.Members(r.id)
+        if type(list) == "table" then
+            for i = 1, #list do
+                local mk = B.Key(list[i].name)
+                if mk and blocked[mk] ~= nil then return true end
+            end
+        end
+    end
+    return false
 end
 
 -- 名单面板：挂在寻求组队窗口右边 ---------------------------------------
