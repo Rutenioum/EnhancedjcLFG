@@ -282,7 +282,7 @@ end
 function F.StatRules()
     local s, r = F.Settings(), F.BlockRules()
     return {
-        { "multiAct", "多活动", r.multiAct },
+        { "multiAct", "多项活动", r.multiAct },
         { "maxAgeMin", "超时", r.maxAgeMin },
         { "blocked", "屏蔽名单", P.Block.Count() > 0 or r.blockAnyMember },
         { "role", "职责", s.wantTank or s.wantHealer or s.wantDps },

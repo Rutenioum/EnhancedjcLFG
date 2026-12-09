@@ -95,7 +95,7 @@ function B.AnyMember()
 end
 
 -- The one question the list asks for each result: leave this listing out?
--- 默认只检查队长；开启「屏蔽名单查全队」后，任意队员在屏蔽名单内也会隐藏该队。
+-- 默认只看队长；开启「队员在黑名单也屏蔽」后，任意队员在屏蔽名单内也会隐藏该队。
 function B.Hides(r)
     if type(r) ~= "table" or r.mine then return false end
     local blocked = B.Settings().blocked

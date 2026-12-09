@@ -45,16 +45,16 @@ local function status()
     P.Say(stateText .. "　过滤：" .. text)
 
     local rules = {}
-    if r.multiAct then rules[#rules + 1] = "多活动 ≥ " .. r.multiAct .. " 项" end
+    if r.multiAct then rules[#rules + 1] = "多项活动 ≥ " .. r.multiAct .. " 项" end
     if r.maxAgeMin then rules[#rules + 1] = "超时 ≥ " .. r.maxAgeMin .. " 分钟" end
-    if r.blockAnyMember then rules[#rules + 1] = "屏蔽名单查全队" end
+    if r.blockAnyMember then rules[#rules + 1] = "队员在黑名单也屏蔽" end
     if #rules > 0 then
         P.Say("屏蔽规则：" .. table.concat(rules, " ｜ "))
     end
 end
 
 local function help()
-    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 多活动 4 ｜ 超时 30 ｜ 全队屏蔽 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置")
+    P.Say("等级 10-60 ｜ 人数 3-5 ｜ 多项活动 4 ｜ 超时 30 ｜ 全队屏蔽 ｜ 坦克 ｜ 治疗 ｜ 输出 ｜ 重置")
     P.Say("屏蔽 名字 ｜ 解除 名字 ｜ 名单 ｜ 清空屏蔽 ｜ 诊断 ｜ 兼容")
     P.Say("列表右上角「坦克 治疗 输出」三个开关随你有没有队伍改变含义；右边「过滤」点开是其余条件。")
 end
@@ -187,22 +187,22 @@ local function handle(msg)
         P.Say("人数 " .. lo .. "-" .. hi); syncUI(); return
     end
 
-    if head == "多活动" or head == "multi" then
+    if head == "多项活动" or head == "多活动" or head == "multi" then
         local r = P.Filter.BlockRules()
         if rest == "" then
-            P.Say(r.multiAct and ("多活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项") or "没设多活动屏蔽")
+            P.Say(r.multiAct and ("多项活动屏蔽：活动数 ≥ " .. r.multiAct .. " 项") or "没设多项活动屏蔽")
             return
         end
         if rest == "清" or rest == "clear" then
             r.multiAct = nil
-            P.Say("多活动屏蔽已清除"); syncUI(); return
+            P.Say("多项活动屏蔽已清除"); syncUI(); return
         end
         local n = tonumber(rest)
         if not n or n ~= math.floor(n) or n < 2 or n > 99 then
-            P.Say("写法：/jclfg 多活动 4（填 2-99 的整数，或 /jclfg 多活动 清）"); return
+            P.Say("写法：/jclfg 多项活动 4（填 2-99 的整数，或 /jclfg 多项活动 清）"); return
         end
         r.multiAct = n
-        P.Say("已开启多活动屏蔽：活动数 ≥ " .. n .. " 项"); syncUI(); return
+        P.Say("已开启多项活动屏蔽：活动数 ≥ " .. n .. " 项"); syncUI(); return
     end
 
     if head == "超时" or head == "age" then
@@ -226,7 +226,7 @@ local function handle(msg)
     if head == "全队屏蔽" or head == "blockany" then
         local r = P.Filter.BlockRules()
         if r.blockAnyMember == true then r.blockAnyMember = nil else r.blockAnyMember = true end
-        P.Say(r.blockAnyMember and "已开启：屏蔽名单查全队成员" or "已关闭：屏蔽名单仅检查队长")
+        P.Say(r.blockAnyMember and "已开启：队员在黑名单也屏蔽" or "已关闭：屏蔽名单仅看队长")
         syncUI()
         return
     end

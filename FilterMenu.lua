@@ -20,8 +20,8 @@ local ORDER = {
 }
 
 local RULE_NUMS = {
-    { key = "multiAct", label = "多活动屏蔽", unit = "项", min = 2, max = 99, maxLetters = 2,
-      tipTitle = "多活动队伍屏蔽", tipBody = "勾选 N 项及以上活动的队伍将被自动屏蔽（2-99，留空不限）。" },
+    { key = "multiAct", label = "多项活动屏蔽", unit = "项", min = 2, max = 99, maxLetters = 2,
+      tipTitle = "多项活动队伍屏蔽", tipBody = "勾选 N 项及以上活动的队伍将被自动屏蔽（2-99，留空不限）。" },
     { key = "maxAgeMin", label = "超时屏蔽", unit = "分", min = 1, max = 999, maxLetters = 3,
       tipTitle = "挂单超时屏蔽", tipBody = "挂单时长达到 N 分钟及以上的队伍将被自动屏蔽（1-999，留空不限）。" },
 }
@@ -486,7 +486,7 @@ function M.Build()
         y = y - 24
     end
 
-    -- 持久屏蔽阈值：多活动屏蔽 / 超时屏蔽
+    -- 持久屏蔽阈值：多项活动屏蔽 / 超时屏蔽
     p.ruleBoxes = {}
     for _, spec in ipairs(RULE_NUMS) do
         local label = p:CreateFontString(nil, "OVERLAY", FONT)
@@ -597,10 +597,10 @@ function M.Build()
         y = y - 18
     end
 
-    -- 持久开关：屏蔽名单检查全队成员（不随「清空全部过滤」重置）
+    -- 持久开关：队员在黑名单也屏蔽（不随「清空全部过滤」重置）
     p.ruleToggles = {}
     do
-        local b = toggleRow(p, y, "屏蔽名单查全队")
+        local b = toggleRow(p, y, "队员在黑名单也屏蔽")
         p.ruleToggles.blockAnyMember = b
         b:SetScript("OnClick", function()
             local r = blockRules()
@@ -612,8 +612,8 @@ function M.Build()
         b:SetScript("OnEnter", function(self)
             self.jcText:SetTextColor(1, 0.88, 0.60)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("屏蔽名单查全队", 1, 0.88, 0.55)
-            GameTooltip:AddLine("开启后，只要队伍内任意成员在屏蔽名单中即隐藏该队（默认仅检查队长）。", 0.84, 0.82, 0.78, true)
+            GameTooltip:AddLine("队员在黑名单也屏蔽", 1, 0.88, 0.55)
+            GameTooltip:AddLine("开启后，只要队伍内任意成员在屏蔽名单中即隐藏该队（默认仅看队长）。", 0.84, 0.82, 0.78, true)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function()

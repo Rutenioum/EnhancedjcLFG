@@ -195,13 +195,13 @@ local function onEnter(b)
     if spec.key == "filter" then
         local r = P.Filter and P.Filter.BlockRules and P.Filter.BlockRules()
         if r and r.multiAct then
-            GameTooltip:AddLine("多活动屏蔽：≥ " .. r.multiAct .. " 项", 0.90, 0.78, 0.50)
+            GameTooltip:AddLine("多项活动屏蔽：≥ " .. r.multiAct .. " 项", 0.90, 0.78, 0.50)
         end
         if r and r.maxAgeMin then
             GameTooltip:AddLine("超时屏蔽：≥ " .. r.maxAgeMin .. " 分钟", 0.90, 0.78, 0.50)
         end
         if r and r.blockAnyMember then
-            GameTooltip:AddLine("屏蔽名单：检查全队成员", 0.90, 0.78, 0.50)
+            GameTooltip:AddLine("屏蔽名单：含黑名单队员", 0.90, 0.78, 0.50)
         end
         local activeRules = {}
         if P.Filter and P.Filter.StatRules then
@@ -595,7 +595,7 @@ local ROW1 = {
     { key = "clear", width = BW, name = "全部清空", tip = { "全部清空", "清空临时过滤条件（职责、职业、排序、等级、人数、搜索等）；屏蔽规则与屏蔽名单不动。" } },
 }
 local ROW2 = {
-    { key = "filter", width = BW, name = "过滤", tip = { "过滤", "等级、人数、多活动/超时屏蔽、搜索、密语管理、屏蔽名单都在这里。" } },
+    { key = "filter", width = BW, name = "过滤", tip = { "过滤", "等级、人数、多项活动/超时屏蔽、搜索、密语管理、屏蔽名单都在这里。" } },
     { key = "wantDps", width = BW, name = "输出", tip = { "输出", "只看还缺输出的队伍；有队伍时只看能打输出的人；单人列出自己时两者都显示。" } },
     { key = "wantHealer", width = BW, name = "治疗", tip = { "治疗", "只看还缺治疗的队伍；有队伍时只看能当治疗的人；单人列出自己时两者都显示。" } },
     { key = "wantTank", width = BW, name = "坦克", tip = { "坦克", "只看还缺坦克的队伍；有队伍时只看能当坦克的人；单人列出自己时两者都显示。" } },
