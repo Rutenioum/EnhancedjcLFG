@@ -14,7 +14,7 @@ local H = {}
 P.Hooks = H
 
 -- 与 jcLFG.toc 的 ## Version 手动保持一致；/jclfg 诊断 会打出来，方便玩家报错时对版本。
-local VERSION = "1.4.4"
+local VERSION = "1.4.5"
 
 local FONT = "GameFontNormalSmall"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -560,8 +560,9 @@ local function whisperButton(row)
         t:SetTextColor(0.90, 0.78, 0.50)
         b.jcEdge:SetAlpha(0.55)
     end
-    -- 脚本每次都重设：热载后行对象是复用的，一次性的守卫会把旧闭包
-    -- （弹旧代确认框）留在按钮上，和新入口叠成两个框。
+    -- 脚本与点击注册每次都重设：热载后行对象是复用的，一次性的守卫会把旧闭包
+    -- （弹旧代确认框）留在按钮上，和新入口叠成两个框；同时确保右键快发正常响应。
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnEnter", function(self)
             self.jcText:SetTextColor(1, 0.88, 0.55)
             self.jcEdge:SetAlpha(1)
@@ -1577,7 +1578,8 @@ function H.Install()
                     end
                 end
             end)
-            -- 脚本每次安装都重设：热载换代后按钮对象是复用的
+            -- 脚本与点击注册每次安装都重设：热载换代后按钮对象是复用的，且需同时响应左右键
+            nb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             nb:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
                 GameTooltip:AddLine("一键密语", 1, 0.88, 0.55)
