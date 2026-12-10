@@ -14,7 +14,7 @@ local H = {}
 P.Hooks = H
 
 -- 与 jcLFG.toc 的 ## Version 手动保持一致；/jclfg 诊断 会打出来，方便玩家报错时对版本。
-local VERSION = "1.4.3"
+local VERSION = "1.4.4"
 
 local FONT = "GameFontNormalSmall"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -985,18 +985,48 @@ function H.Schedule()
     end)
 end
 
+local function selectedResultID(f)
+    local sb = type(f) == "table" and f.selectionBehavior or nil
+    if type(sb) ~= "table" or type(sb.GetFirstSelectedElementData) ~= "function" then return nil end
+    local ok, node = pcall(sb.GetFirstSelectedElementData, sb)
+    if not ok or type(node) ~= "table" then return nil end
+    local data = (type(node.GetData) == "function") and node:GetData() or node.data
+    local id = type(data) == "table" and data.resultID or nil
+    if type(id) == "number" and not P.IsSecret(id) then return id end
+    return nil
+end
+
+local function restoreSelectedID(f, id)
+    if type(id) ~= "number" or type(f) ~= "table" then return end
+    if selectedResultID(f) == id then return end
+    local sb = f.selectionBehavior
+    if type(sb) ~= "table" or type(sb.SelectElementDataByPredicate) ~= "function" then return end
+    pcall(sb.SelectElementDataByPredicate, sb, function(node)
+        if type(node) ~= "table" then return false end
+        local data = (type(node.GetData) == "function") and node:GetData() or node.data
+        return type(data) == "table" and data.resultID == id
+    end)
+end
+
 -- The list is filtered while the game builds it, so a changed condition only shows once
 -- the build runs again. This is the game's own refresh, without asking the server.
 function H.Rebuild()
     local f = browse()
     if not f or applying or type(f.UpdateResultList) ~= "function" then return end
     -- 受限才跳过重建；判不准照样让原生建（否则列表空白、一直「刷新中」）。
-    if safeMode() or secretProbe(true) == "restricted" then
+    local state = secretProbe(true)
+    if safeMode() or state == "restricted" then
         if st(f).original then f.UpdateResultList = st(f).original end
         st(f).wrapped = nil
         return
     end
+    local sel = (state == "clean") and selectedResultID(f) or nil
     pcall(f.UpdateResultList, f)
+    if sel then
+        local stats = st(f).dropStats
+        local dropped = type(stats) == "table" and type(stats.seen) == "table" and stats.seen[sel] == true
+        if not dropped then restoreSelectedID(f, sel) end
+    end
     H.Schedule()
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
         C_Timer.After(0.08, function() H.Apply() end)
@@ -1236,13 +1266,30 @@ function H.Install()
         end)
     end
 
+    local function resultVisibilityChanged(frame, id)
+        if type(id) ~= "number" or P.IsSecret(id) then return false end
+        local stats = st(frame).dropStats
+        if type(stats) ~= "table" or type(stats.seen) ~= "table" then return false end
+        local wasDropped = stats.seen[id]
+        if wasDropped == nil then return false end
+        local r = P.Data.Result(id)
+        if not r then return wasDropped == false end
+        local nowDropped = (P.Filter.Verdict(r) ~= nil) or P.Block.Hides(r)
+        return nowDropped ~= wasDropped
+    end
+
     for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED",
         "LFG_LIST_ACTIVE_ENTRY_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
         P.On(event, function(_, arg1)
             if event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
                 P.Data.Forget(arg1)
                 H.Schedule()
-                scheduleRebuild()
+                local frame = browse()
+                if frame and frame:IsShown() and not safeMode() and not mustYield()
+                    and (P.Filter.ActiveCount() > 0 or P.Block.Count() > 0)
+                    and resultVisibilityChanged(frame, arg1) then
+                    scheduleRebuild()
+                end
             else
                 P.Data.Forget()
                 H.Schedule()
