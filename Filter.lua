@@ -271,12 +271,48 @@ function F.CountResult(stats, r)
     if P.Block.Hides(r) then hits.blocked = true; drop = true end
     for key in pairs(hits) do stats[key] = (stats[key] or 0) + 1 end
     if drop then stats.total = stats.total + 1 end
-    if id ~= nil then stats.seen[id] = drop end
+    if id ~= nil then
+        stats.seen[id] = drop
+        stats.hits[id] = hits
+    end
     return drop
 end
 
+-- 单队更新时增量刷新统计（与列表可见性重建解耦）；返回该队可见性是否发生变化。
+function F.UpdateStat(stats, id, r)
+    if type(stats) ~= "table" or type(stats.seen) ~= "table" or id == nil then return false end
+    local oldDrop = stats.seen[id]
+    if oldDrop == nil then return false end
+
+    if oldDrop and stats.total > 0 then
+        stats.total = stats.total - 1
+    end
+    local oldHits = type(stats.hits) == "table" and stats.hits[id] or nil
+    if type(oldHits) == "table" then
+        for key in pairs(oldHits) do
+            local cur = stats[key] or 0
+            if cur > 0 then stats[key] = cur - 1 end
+        end
+    end
+
+    if type(r) ~= "table" then
+        stats.seen[id] = nil
+        if type(stats.hits) == "table" then stats.hits[id] = nil end
+        return oldDrop == false
+    end
+
+    local hits = {}
+    local drop = F.Verdict(r, hits) ~= nil
+    if P.Block.Hides(r) then hits.blocked = true; drop = true end
+    for key in pairs(hits) do stats[key] = (stats[key] or 0) + 1 end
+    if drop then stats.total = stats.total + 1 end
+    stats.seen[id] = drop
+    if type(stats.hits) == "table" then stats.hits[id] = hits end
+    return drop ~= oldDrop
+end
+
 function F.NewStats()
-    return { total = 0, seen = {} }
+    return { total = 0, seen = {}, hits = {} }
 end
 
 function F.StatRules()

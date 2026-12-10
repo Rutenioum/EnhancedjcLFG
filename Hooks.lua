@@ -1080,6 +1080,31 @@ local function watchFrame(f)
     end)
 end
 
+local function sortTrackValue(sort, r)
+    if type(r) ~= "table" then return nil end
+    if sort == "level" then
+        local v = type(r.lead) == "table" and P.Plain(r.lead.level) or nil
+        return type(v) == "number" and v or nil
+    elseif sort == "size" then
+        local v = P.Plain(r.members)
+        return type(v) == "number" and v or nil
+    elseif sort == "newest" then
+        local age = P.Plain(r.age)
+        if type(age) ~= "number" then return nil end
+        return (GetTime and GetTime() or 0) - age
+    end
+    return nil
+end
+
+local function sortValueChanged(sort, oldVal, newVal)
+    if oldVal == nil and newVal == nil then return false end
+    if oldVal == nil or newVal == nil then return true end
+    if sort == "newest" then
+        return math.abs(newVal - oldVal) > 3
+    end
+    return newVal ~= oldVal
+end
+
 function H.WrapBuild(f)
     local original = st(f).original or f.UpdateResultList
     if type(original) ~= "function" then return end
@@ -1139,6 +1164,20 @@ function H.WrapBuild(f)
             end
             -- 排序：原生顺序之外，按等级/人数/发布时间重排（只动我们交出去的这份表）
             local sort = P.Filter.Settings().sort
+            if sort and sort ~= "native" then
+                stats.sortMode = sort
+                stats.sortKeys = {}
+                for i = 1, #kept do
+                    local id = kept[i]
+                    if type(id) == "number" and not P.IsSecret(id) then
+                        local r = P.Data.Result(id)
+                        stats.sortKeys[id] = sortTrackValue(sort, r)
+                    end
+                end
+            else
+                stats.sortMode = nil
+                stats.sortKeys = nil
+            end
             if sort and sort ~= "native" and #kept > 1 then
                 local rows = {}
                 for i = 1, #kept do
@@ -1266,16 +1305,33 @@ function H.Install()
         end)
     end
 
-    local function resultVisibilityChanged(frame, id)
+    local function handleResultUpdate(frame, id)
         if type(id) ~= "number" or P.IsSecret(id) then return false end
         local stats = st(frame).dropStats
         if type(stats) ~= "table" or type(stats.seen) ~= "table" then return false end
-        local wasDropped = stats.seen[id]
-        if wasDropped == nil then return false end
+        if stats.seen[id] == nil then return false end
+
         local r = P.Data.Result(id)
-        if not r then return wasDropped == false end
-        local nowDropped = (P.Filter.Verdict(r) ~= nil) or P.Block.Hides(r)
-        return nowDropped ~= wasDropped
+        local visChanged = P.Filter.UpdateStat(stats, id, r)
+        st(frame).dropped = stats.total
+        if visChanged then return true end
+
+        -- 仍可见且启用了自定义排序时，检查当前排序字段是否发生变化
+        if r and stats.seen[id] == false then
+            local sort = P.Filter.Settings().sort
+            if sort and sort ~= "native" then
+                if stats.sortMode ~= sort or type(stats.sortKeys) ~= "table" then
+                    return true
+                end
+                local newVal = sortTrackValue(sort, r)
+                local oldVal = stats.sortKeys[id]
+                if sortValueChanged(sort, oldVal, newVal) then
+                    stats.sortKeys[id] = newVal
+                    return true
+                end
+            end
+        end
+        return false
     end
 
     for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED",
@@ -1287,7 +1343,7 @@ function H.Install()
                 local frame = browse()
                 if frame and frame:IsShown() and not safeMode() and not mustYield()
                     and (P.Filter.ActiveCount() > 0 or P.Block.Count() > 0)
-                    and resultVisibilityChanged(frame, arg1) then
+                    and handleResultUpdate(frame, arg1) then
                     scheduleRebuild()
                 end
             else
