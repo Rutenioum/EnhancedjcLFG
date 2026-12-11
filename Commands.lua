@@ -284,6 +284,7 @@ end
 
 SLASH_JCLFG1 = "/jclfg"
 SLASH_JCLFG2 = "/jcl"
+SLASH_JCLFG3 = "/ejclfg"
 SlashCmdList.JCLFG = handle
 
 -- 默认按键 -------------------------------------------------------------

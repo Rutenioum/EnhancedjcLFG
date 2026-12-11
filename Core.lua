@@ -7,7 +7,7 @@
 local ADDON, P = ...
 
 P.ADDON = ADDON
-P.NAME = "jcLFG"
+P.NAME = "EnhancedjcLFG"
 
 -- 最近一次密语请求：SendChatMessage 的返回值恒为 nil，成败只能靠聊天事件回执。
 P.whisperPending = nil
@@ -28,12 +28,59 @@ P.C = {
 -- native window, so a copy written by the old addon has its filter reset once and its
 -- names kept.
 local SCHEMA = 1
+local migrateReport = nil
+
+local function deepCopy(val, seen)
+    if type(val) ~= "table" then return val end
+    seen = seen or {}
+    if seen[val] then return seen[val] end
+    local out = {}
+    seen[val] = out
+    for k, v in pairs(val) do
+        out[deepCopy(k, seen)] = deepCopy(v, seen)
+    end
+    return out
+end
+
+local function hasUserData(db)
+    if type(db) ~= "table" then return false end
+    if db.migratedFromLegacy == true then return true end
+    if type(db.blocked) == "table" and next(db.blocked) ~= nil then return true end
+    if type(db.whispers) == "table" and #db.whispers > 0 then return true end
+    if type(db.whisperMsg) == "string" and db.whisperMsg ~= "" then return true end
+    if type(db.blockRules) == "table" and next(db.blockRules) ~= nil then return true end
+    if type(db.filter) == "table" and next(db.filter) ~= nil then return true end
+    if db.safeMode == true then return true end
+    return false
+end
+
+local function tryMigrateLegacy()
+    local cur = _G.EnhancedjcLFGDB
+    if hasUserData(cur) then return cur end
+    local legacy = _G.jcLFGDB
+    if not hasUserData(legacy) then return cur end
+
+    local copy = deepCopy(legacy)
+    copy.migratedFromLegacy = true
+    _G.EnhancedjcLFGDB = copy
+
+    local bCount = 0
+    if type(copy.blocked) == "table" then
+        for _ in pairs(copy.blocked) do bCount = bCount + 1 end
+    end
+    local wCount = type(copy.whispers) == "table" and #copy.whispers or 0
+    if wCount == 0 and type(copy.whisperMsg) == "string" and copy.whisperMsg ~= "" then
+        wCount = 1
+    end
+    migrateReport = { blocked = bCount, whispers = wCount }
+    return copy
+end
 
 function P.Settings()
-    local db = _G.jcLFGDB
+    local db = tryMigrateLegacy()
     if type(db) ~= "table" then
-        _G.jcLFGDB = {}
-        db = _G.jcLFGDB
+        _G.EnhancedjcLFGDB = {}
+        db = _G.EnhancedjcLFGDB
     end
     if tonumber(db.version) ~= SCHEMA then
         db.version = SCHEMA
@@ -115,6 +162,39 @@ P.On("CHAT_MSG_SYSTEM", function(_, text)
     end
 end)
 
+-- 存档加载完成时立刻执行一次迁移校验；登录就绪后输出迁移回执与原版共存警告
+local function isLegacyAddonLoaded()
+    if ADDON == "jcLFG" then return false end
+    if type(C_AddOns) == "table" and type(C_AddOns.IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "jcLFG")
+        return ok and loaded == true
+    end
+    if type(IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(IsAddOnLoaded, "jcLFG")
+        return ok and loaded == true
+    end
+    return false
+end
+
+P.On("ADDON_LOADED", function(_, name)
+    if name == ADDON then
+        P.Settings()
+    end
+end)
+
+P.On("PLAYER_LOGIN", function()
+    P.Settings()
+    if migrateReport then
+        P.Say(P.C.good .. "已自动迁移原版 jcLFG 配置|r（屏蔽名单 "
+            .. migrateReport.blocked .. " 人，密语模板 " .. migrateReport.whispers .. " 条）")
+        migrateReport = nil
+    end
+    if isLegacyAddonLoaded() then
+        P.Say(P.C.warn .. "检测到原版 jcLFG 同时启用，请在插件列表中取消勾选原版 jcLFG 后 /reload，避免界面重叠与冲突！|r")
+    end
+end)
+
 -- 给调试与支持用：外部可以直接读/调插件的命名空间（jcLFG.Bar、jcLFG.Block、jcLFG.Filter …）。
 -- 只是把表挂出来，不改变游戏里的任何行为。
 _G.jcLFG = P
+_G.EnhancedjcLFG = P

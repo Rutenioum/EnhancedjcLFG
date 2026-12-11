@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: EnhancedjcLFG
+## Title-zhCN: EnhancedjcLFG 队伍查找器增强
+## Title-zhTW: EnhancedjcLFG 隊伍搜尋器增強
+## Notes: Enhanced fork of jcLFG for WoW Forever: multi-activity and age anti-spam filters, full-party blocklist matching, rule hit counters, improved row buttons, and full native group finder enhancements. Type /jclfg or /ejclfg for options.
+## Notes-zhCN: 基于 jcLFG 的原生队伍查找器增强版：新增多项活动屏蔽、挂单超时屏蔽、黑名单全队匹配与分规则屏蔽统计，优化行内快捷密语与屏蔽体验，完整保留原版筛选、多密语模板与手柄适配。命令 /jclfg 或 /ejclfg
+## Notes-zhTW: 基於 jcLFG 的原生隊伍搜尋器增強版：新增多項活動屏蔽、掛單逾時屏蔽、黑名單全隊匹配與分規則屏蔽統計，優化行內快捷密語與屏蔽體驗，完整保留原版篩選、多密語模板與手把適配。指令 /jclfg 或 /ejclfg
+## Author: jc, Rutenioum
+## Version: 1.5.0
+## SavedVariables: EnhancedjcLFGDB
+## X-License: MIT
+## X-Category: Group
+## IconTexture: Interface\Icons\INV_Misc_GroupLooking
+
+Core.lua
+Data.lua
+Filter.lua
+Block.lua
+Bar.lua
+FilterMenu.lua
+Hooks.lua
+Commands.lua
+Gamepad.lua

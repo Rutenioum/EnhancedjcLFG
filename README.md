@@ -4,7 +4,7 @@
 
 插件直接增强游戏自带的「寻求组队」列表，不替换原生窗口；保留原版流畅度与全部功能的同时，新增多项广告屏蔽规则、分规则屏蔽统计、行内按钮排版优化及多项问题修复。
 
-- **当前版本**：`1.4.5`
+- **当前版本**：`1.5.0`
 - **适用客户端**：魔兽世界无限服（`Interface: 16001`）
 - **开源协议**：MIT License
 
@@ -12,16 +12,27 @@
 
 ## 安装方法
 
-1. 下载本仓库代码或发行包并解压。
-2. 将解压后的文件夹**重命名为 `jcLFG`**（魔兽世界要求插件目录名必须与 `.toc` 文件名完全一致）。
+1. 下载本仓库代码或 Release 压缩包并解压。
+2. 确认插件目录名为 **`EnhancedjcLFG`**（如直接下载 GitHub 源码包，请将 `EnhancedjcLFG-main` 重命名为 `EnhancedjcLFG`）。
 3. 复制到游戏插件目录：
    ```text
-   World of Warcraft\_xxx_\Interface\AddOns\jcLFG\
+   World of Warcraft\_xxx_\Interface\AddOns\EnhancedjcLFG\
    ```
-   请确认 `jcLFG.toc` 直接位于 `Interface\AddOns\jcLFG\` 目录第一层，不要多套一层文件夹。
-4. 重启游戏或在游戏内聊天框输入 `/reload` 重载界面即可生效。
+   请确认 `EnhancedjcLFG.toc` 直接位于 `Interface\AddOns\EnhancedjcLFG\` 目录第一层，不要多套一层文件夹。
+4. 若你之前安装过原版 `jcLFG`，请在游戏角色选择界面的插件列表中**取消勾选原版 `jcLFG`**（或删除旧的 `Interface\AddOns\jcLFG` 目录），防止双份界面重叠。
+5. 重启游戏或在游戏内聊天框输入 `/reload` 重载界面即可生效。
 
-> 存档字段沿用 `jcLFGDB`，从原版 `jcLFG` 升级覆盖后原有屏蔽名单、密语模板与筛选配置会自动保留。
+### 从原版 `jcLFG` 迁移数据（保留屏蔽名单与密语模板）
+
+为避免整合插件客户端自动更新原版 `jcLFG` 时覆盖本插件及配置，本插件从 `v1.5.0` 起使用独立插件目录 `EnhancedjcLFG` 与独立存档 `EnhancedjcLFGDB`。老用户按以下 3 步即可无损迁移全部旧配置：
+
+1. 退出游戏（或先停用原版 `jcLFG`）。
+2. 打开存档目录：
+   ```text
+   World of Warcraft\_xxx_\WTF\Account\<你的账号>\SavedVariables\
+   ```
+3. 将原版的 `jcLFG.lua` **复制一份并重命名为 `EnhancedjcLFG.lua`**（**无需打开修改文件内容**）。
+4. 重新登录游戏，插件会自动检测并导入原版 `jcLFGDB` 中的屏蔽名单、密语模板与规则，并在聊天框给出导入成功提示；下次 `/reload` 或退游戏时自动保存为全新独立存档 `EnhancedjcLFGDB`。
 
 ---
 
@@ -72,7 +83,7 @@
 
 ## 斜杠命令
 
-主命令为 `/jclfg`（简写 `/jcl`），直接输入 `/jclfg` 可查看当前状态与已生效规则：
+主命令为 `/jclfg`（简写 `/jcl` 或 `/ejclfg`），直接输入 `/jclfg` 可查看当前状态与已生效规则：
 
 | 命令 | 说明 |
 | :--- | :--- |
