@@ -1064,7 +1064,7 @@ local function watchFrame(f)
     local gen = P.GEN
     C_Timer.NewTicker(0.5, function()
         -- 热载后上一代的观察者自动退休（否则每热载一次就多一个，还会跑旧代码）
-        if gen ~= _G.jcLFGGen then return end
+        if gen ~= _G.EnhancedjcLFGGen then return end
         if not f.IsShown then return end
         local now = f:IsShown()
         if now == was then return end
@@ -1298,7 +1298,7 @@ function H.Install()
         local gen = P.GEN
         C_Timer.After(0.15, function()
             rebuildQueued = false
-            if gen ~= _G.jcLFGGen then return end
+            if gen ~= _G.EnhancedjcLFGGen then return end
             local cur = browse()
             if not cur or not cur:IsShown() or safeMode() then return end
             if P.Filter.ActiveCount() == 0 and P.Block.Count() == 0 then return end

@@ -582,7 +582,7 @@ function D.SendWhisper(target, msg)
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
         local gen = P.GEN
         C_Timer.After(10, function()
-            if gen ~= _G.jcLFGGen then return end
+            if gen ~= _G.EnhancedjcLFGGen then return end
             local p = P.whisperPending
             if p and p.msg == msg and p.target == target then
                 P.whisperPending = nil

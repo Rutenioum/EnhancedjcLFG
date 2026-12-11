@@ -147,9 +147,9 @@ end
 -- 下面这些钩子只注册一次，闭包里**不能直接引用本文件的 P**：热载会给每一代一个新的 P 表，
 -- 老闭包抓住的是老 P，它里面的 Gamepad 指向已经废弃的旧面板，钩子看着在、实际什么也没做
 -- （这个坑踩过一次：热载后打开查找器，面板死活不出来）。
--- 一律在调用时现取 _G.jcLFG，永远指向当前这一代。
+-- 一律在调用时现取 _G.EnhancedjcLFG，永远指向当前这一代。
 local function currentGamepad()
-    local jc = _G.jcLFG
+    local jc = _G.EnhancedjcLFG
     local g = type(jc) == "table" and jc.Gamepad or nil
     if type(g) == "table" then return g end
     return nil
@@ -1239,9 +1239,9 @@ local function hookBrowse()
     -- HookScript 摘不掉，所以不能靠「挂过就不再挂」的标记：那样热载后永远是第一代的闭包在跑，
     -- 它驱动的是第一代那个已经废弃的面板。改成每代都挂一个，只有本代的那个会执行。
     -- 代数必须由闭包自己捕获成局部变量：存在 frame 上会被后一代改写，老闭包就又能通过了。
-    local myGen = _G.jcLFGGen
+    local myGen = _G.EnhancedjcLFGGen
     f:HookScript("OnShow", function()
-        if myGen ~= _G.jcLFGGen then return end
+        if myGen ~= _G.EnhancedjcLFGGen then return end
         local g = currentGamepad()
         if g and g.OnBrowseShown then g.OnBrowseShown() end
     end)

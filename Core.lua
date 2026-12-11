@@ -14,8 +14,8 @@ P.whisperPending = nil
 
 -- A hot reload runs every file again: the generation tells the previous copy's event
 -- handlers and timers to stand down instead of working on frames that are gone.
-P.GEN = (_G.jcLFGGen or 0) + 1
-_G.jcLFGGen = P.GEN
+P.GEN = (_G.EnhancedjcLFGGen or 0) + 1
+_G.EnhancedjcLFGGen = P.GEN
 
 P.C = {
     accent = "|cffc8a96a",
@@ -28,6 +28,8 @@ P.C = {
 -- native window, so a copy written by the old addon has its filter reset once and its
 -- names kept.
 local SCHEMA = 1
+local USE_LEGACY_DB = (ADDON == "jcLFG")
+local DB_KEY = USE_LEGACY_DB and "jcLFGDB" or "EnhancedjcLFGDB"
 local migrateReport = nil
 
 local function deepCopy(val, seen)
@@ -55,14 +57,15 @@ local function hasUserData(db)
 end
 
 local function tryMigrateLegacy()
-    local cur = _G.EnhancedjcLFGDB
+    if USE_LEGACY_DB then return _G[DB_KEY] end
+    local cur = _G[DB_KEY]
     if hasUserData(cur) then return cur end
     local legacy = _G.jcLFGDB
     if not hasUserData(legacy) then return cur end
 
     local copy = deepCopy(legacy)
     copy.migratedFromLegacy = true
-    _G.EnhancedjcLFGDB = copy
+    _G[DB_KEY] = copy
 
     local bCount = 0
     if type(copy.blocked) == "table" then
@@ -79,8 +82,8 @@ end
 function P.Settings()
     local db = tryMigrateLegacy()
     if type(db) ~= "table" then
-        _G.EnhancedjcLFGDB = {}
-        db = _G.EnhancedjcLFGDB
+        _G[DB_KEY] = {}
+        db = _G[DB_KEY]
     end
     if tonumber(db.version) ~= SCHEMA then
         db.version = SCHEMA
@@ -121,7 +124,7 @@ bus.gen = P.GEN
 local handlers = {}
 
 bus:SetScript("OnEvent", function(self, event, ...)
-    if self.gen ~= _G.jcLFGGen then return end
+    if self.gen ~= _G.EnhancedjcLFGGen then return end
     local list = handlers[event]
     if not list then return end
     for i = 1, #list do
@@ -184,11 +187,21 @@ end)
 
 P.On("PLAYER_LOGIN", function()
     P.Settings()
-    if migrateReport then
+    if USE_LEGACY_DB then
+        P.Say(P.C.warn .. "当前正从旧目录 jcLFG 加载（已兼容保存至 jcLFGDB），建议改放至 Interface\\AddOns\\EnhancedjcLFG 以免被整合插件覆盖。|r")
+    elseif migrateReport then
         P.Say(P.C.good .. "已自动迁移原版 jcLFG 配置|r（屏蔽名单 "
             .. migrateReport.blocked .. " 人，密语模板 " .. migrateReport.whispers .. " 条）")
         migrateReport = nil
     end
+end)
+
+-- 双插件共存检测独立挂帧，不经过事件总线与任何共享代际检查，确保后加载原版时仍必触发提醒
+local conflictFrame = CreateFrame("Frame")
+conflictFrame:RegisterEvent("PLAYER_LOGIN")
+conflictFrame:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if P.GEN ~= _G.EnhancedjcLFGGen then return end
     if isLegacyAddonLoaded() then
         P.Say(P.C.warn .. "检测到原版 jcLFG 同时启用，请在插件列表中取消勾选原版 jcLFG 后 /reload，避免界面重叠与冲突！|r")
     end
